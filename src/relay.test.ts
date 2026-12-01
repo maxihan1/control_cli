@@ -7,7 +7,8 @@ import { fakeRelayGame, standardScreen } from './fake-game.js';
 import { relayLink } from './link.js';
 import { allowed, frame, reader, relay, RELAY, type GameInfo } from './relay.js';
 
-Object.assign(RELAY, { replyMs: 100, pingMs: 30 });
+// ping 은 300ms 로 둔다. 30ms 면 바쁜 컴퓨터에서 pong 처리가 늦어 멀쩡한 연결도 끊긴다(바쁜 맥에서 절반쯤 실패했다).
+Object.assign(RELAY, { replyMs: 100, pingMs: 300 });
 const server = relay();
 let url = '';
 let port = 0;
