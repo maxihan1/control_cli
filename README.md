@@ -82,6 +82,7 @@ npx control-cli help
 ```bash
 export PLATFORM_APPIUM_URL=http://<팜>:4723/wd/hub PLATFORM_APPIUM_TOKEN=pat_…   # 팜이 인증을 켰을 때만 토큰
 npx control-cli hold --minutes 30                 # 빈 폰 하나를 잡는다(--udid 로 고를 수도) — 방금 놓은 폰은 팜이 정리를 마칠 때까지 20초까지 기다린다
+# hold 는 사용 시작 본문에 늘 exclusive 를 싣는다. 누가 쓰는 중인 폰은 같은 계정이어도 VISION 이 409 로 거절한다(Devicefarm ADR-066). 이미 잡은 폰에 hold 를 다시 부르지 않는다
 npx control-cli open --app https://…/qa.apk       # 잡은 폰에 깔고 켠 뒤 게임이 답할 때까지 기다려 첫 화면을 찍는다
 npx control-cli snapshot                          # - Snapshot: .control-cli/default-….yml · - Screenshot: ….png
 npx control-cli type e2 qa_user01                 # Ran: await game.type('IdInput', 'qa_user01')

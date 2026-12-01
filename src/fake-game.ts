@@ -904,7 +904,12 @@ export async function fakeFarm(
       };
       if (path === '/api/devices') return send(200, { value: { devices: state.devices(), now: Date.now() } });
       const hold = /^\/api\/devices\/([^/]+)\/hold$/.exec(path);
-      if (hold && req.method === 'POST') return held.add(hold[1]), (state.holdBody = JSON.parse(raw)), send(200, { held: { until: Date.now() + 1800_000 } });
+      if (hold && req.method === 'POST') {
+        state.holdBody = JSON.parse(raw);
+        // VISION 처럼 exclusive 면 이미 사용 중인 디바이스는 같은 계정이어도 거절한다 (Devicefarm ADR-066)
+        if ((state.holdBody as { exclusive?: unknown }).exclusive === true && held.has(hold[1])) return send(409, { value: { refused: '이미 사용 중입니다(사용 계정 qahub-runner). exclusive 사용 시작은 같은 계정이 사용 중인 디바이스도 내주지 않습니다' } });
+        return held.add(hold[1]), send(200, { held: { until: Date.now() + 1800_000 } });
+      }
       if (hold && req.method === 'DELETE') return held.delete(hold[1]), send(200, { released: true });
       // VISION 윈도우 PC(ADR-061) — platform=windows 조건 잡기 · zip 깔기 · 켜기 · 끄기. 잡기 답에 녹화 id 가 온다
       if (path === '/api/devices/acquire' && req.method === 'POST') {

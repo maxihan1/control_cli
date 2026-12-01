@@ -308,11 +308,30 @@ test('hold 는 요청한 사람 · 용도 환경값을 VISION 이 받는 모양�
   try {
     for (const [extra, label] of cases) {
       const env = { PLATFORM_APPIUM_URL: f.url, ...extra };
+      // 가짜 VISION 도 exclusive 면 사용 중인 폰을 거절한다. 목록은 늘 R1 이 빈 폰이라 회차마다 비운다
+      f.held.clear();
       await run(['hold'], { env, dir: own });
-      assert.deepEqual(f.state.holdBody, { minutes: 30, ...label }, `폰 ${JSON.stringify(extra)}`);
+      assert.deepEqual(f.state.holdBody, { minutes: 30, exclusive: true, ...label }, `폰 ${JSON.stringify(extra)}`);
       await run(['hold', '--pc'], { env, dir: own });
       assert.deepEqual(f.state.holdBody, { minutes: 30, filter: 'platform=windows', ...label }, `PC ${JSON.stringify(extra)}`);
     }
+  } finally {
+    f.server.close();
+  }
+});
+
+// 같은 계정(qahub-runner)의 다른 일이 쓰는 폰을 받아 반납 때 그 일을 끊지 않게 늘 싣는다 (Devicefarm ADR-066)
+test('hold 는 번호를 줘도 · 빈 폰을 골라도 exclusive 를 싣고, 이미 사용 중인 폰이면 VISION 의 거절을 그대로 낸다', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  const env = { PLATFORM_APPIUM_URL: f.url };
+  try {
+    await run(['hold', '--udid', 'R1'], { env, dir: own });
+    assert.deepEqual(f.state.holdBody, { minutes: 30, exclusive: true });
+    await assert.rejects(run(['hold', '--udid', 'R1'], { env, dir: own }), /HTTP 409 로 답했습니다: 이미 사용 중입니다\(사용 계정 qahub-runner\)/);
+    await run(['release'], { env, dir: own });
+    await run(['hold'], { env, dir: own });
+    assert.deepEqual(f.state.holdBody, { minutes: 30, exclusive: true });
   } finally {
     f.server.close();
   }
