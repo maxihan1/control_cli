@@ -305,7 +305,9 @@ export async function run(argv: string[], o: Options): Promise<string> {
     } else {
       // 다른 실행이 쓰는 폰은 고르지 않는다 — 팜은 QA Hub 를 한 사람으로 본다(게임 명세 「게임 연결」).
       serial ??= await idlePhone(farm);
-      v = (await call(farm, 'POST', `/api/devices/${encodeURIComponent(serial)}/hold`, { minutes, ...label })) as Held;
+      // 번호로 잡아도 같은 계정(qahub-runner)의 다른 일이 쓰는 폰은 VISION 이 거절하게 한다. 받아서 반납하면 그 일이 끊긴다 (Devicefarm ADR-066).
+      // 내가 이미 잡은 폰을 다시 잡아도 거절된다. 잡은 폰이 살아 있으면 hold 를 다시 부르지 않는다
+      v = (await call(farm, 'POST', `/api/devices/${encodeURIComponent(serial)}/hold`, { minutes, exclusive: true, ...label })) as Held;
     }
     await writeFile(heldFile, serial);
     // PC 녹화는 잡기 동안이라 잡기 id 로 받는다(ADR-061 §3.5) — release 가 받는 주소를 알려 준다.
