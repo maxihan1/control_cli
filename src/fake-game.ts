@@ -882,10 +882,10 @@ export interface FakeDevice {
 
 export async function fakeFarm(
   game: FakeGame,
-): Promise<{ url: string; server: Server; held: Set<string>; seen: string[]; state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string } }> {
+): Promise<{ url: string; server: Server; held: Set<string>; seen: string[]; state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string; holdBody?: unknown } }> {
   const held = new Set<string>();
   // Appium 이 세션을 이미 끝냈을 때(쉼 300초 · 잡기 시간 끝) · 기기 목록(부를 때마다 읽는다 — 정리 중 → 빈 폰을 흉내 낸다)
-  const state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string } = {
+  const state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string; holdBody?: unknown } = {
     sessionGone: false,
     devices: (): FakeDevice[] => [{ serial: 'R1', state: 'IDLE', detail: 'ready' }],
   };
@@ -904,11 +904,12 @@ export async function fakeFarm(
       };
       if (path === '/api/devices') return send(200, { value: { devices: state.devices(), now: Date.now() } });
       const hold = /^\/api\/devices\/([^/]+)\/hold$/.exec(path);
-      if (hold && req.method === 'POST') return held.add(hold[1]), send(200, { held: { until: Date.now() + 1800_000 } });
+      if (hold && req.method === 'POST') return held.add(hold[1]), (state.holdBody = JSON.parse(raw)), send(200, { held: { until: Date.now() + 1800_000 } });
       if (hold && req.method === 'DELETE') return held.delete(hold[1]), send(200, { released: true });
       // VISION 윈도우 PC(ADR-061) — platform=windows 조건 잡기 · zip 깔기 · 켜기 · 끄기. 잡기 답에 녹화 id 가 온다
       if (path === '/api/devices/acquire' && req.method === 'POST') {
         const want = JSON.parse(raw) as { filter?: string };
+        state.holdBody = want;
         if (want.filter !== 'platform=windows') return send(409, { refused: '빈 기기가 없습니다' });
         return held.add('pc-pc1'), send(200, { held: { serial: 'pc-pc1', until: Date.now() + 1800_000, sessionId: 'hold-1' } });
       }

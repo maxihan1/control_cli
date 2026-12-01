@@ -296,15 +296,16 @@ export async function run(argv: string[], o: Options): Promise<string> {
     let serial = values.udid ?? env.PLATFORM_DEVICE_UDID;
     type Held = { held?: { serial?: string; until?: number; sessionId?: string } } | null;
     let v: Held;
+    const label = holdLabel(env);
     if (!serial && values.pc) {
       // PC 는 VISION 조건 잡기로 — platform 조건이 없으면 VISION 은 폰만 고른다(Devicefarm 안내서 15절).
-      v = (await call(farm, 'POST', '/api/devices/acquire', { minutes, filter: 'platform=windows' })) as Held;
+      v = (await call(farm, 'POST', '/api/devices/acquire', { minutes, filter: 'platform=windows', ...label })) as Held;
       serial = v?.held?.serial;
       if (!serial) throw new Error('VISION 이 잡은 PC 의 serial 을 주지 않았습니다');
     } else {
       // 다른 실행이 쓰는 폰은 고르지 않는다 — 팜은 QA Hub 를 한 사람으로 본다(게임 명세 「게임 연결」).
       serial ??= await idlePhone(farm);
-      v = (await call(farm, 'POST', `/api/devices/${encodeURIComponent(serial)}/hold`, { minutes })) as Held;
+      v = (await call(farm, 'POST', `/api/devices/${encodeURIComponent(serial)}/hold`, { minutes, ...label })) as Held;
     }
     await writeFile(heldFile, serial);
     // PC 녹화는 잡기 동안이라 잡기 id 로 받는다(ADR-061 §3.5) — release 가 받는 주소를 알려 준다.
@@ -822,6 +823,16 @@ export async function run(argv: string[], o: Options): Promise<string> {
     default:
       throw new Error(`모르는 명령입니다: ${name} — help 로 목록을 봅니다`);
   }
+}
+
+// VISION 화면에 보일 요청한 사람 · 용도(Devicefarm ADR-065). VISION 이 400 으로 거절할 값은 빼서 표시 때문에 사용 시작이 실패하지 않게 한다.
+function holdLabel(env: Options['env']): { requestedBy?: string; purpose?: string } {
+  const by = env.PLATFORM_APPIUM_REQUESTED_BY?.trim();
+  const purpose = env.PLATFORM_APPIUM_PURPOSE?.trim();
+  return {
+    ...(by && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(by) ? { requestedBy: [...by].slice(0, 40).join('') } : {}),
+    ...(purpose === 'authoring' || purpose === 'run' ? { purpose } : {}),
+  };
 }
 
 function gameOf(s: Session, farm: Conn, port: number, env: Options['env']): Game {
