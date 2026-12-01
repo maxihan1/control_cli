@@ -12,7 +12,7 @@
 - **C2 가 이어받을 것** — `pad xbox` 가 Windows 에서 `XInputControllerWindows` 로 나오는지는 CI runner(되면) 또는 C3 에서 본다. `XInputControllerWindows` 는 스틱이 `SHRT` · 십자키가 비트라 SDK 의 보통 길(control 로 쓰기)을 탄다 — 이 맥에서는 못 봤다
 - **이 맥에서 구운 빌드의 흔들림** — Unity 6000.3.10f1 + Input System 1.18.0 으로 이 맥에서 구운 샘플은 conform 의 마우스 줄(「UI Toolkit 직접」 · 끌기)이 판마다 붙었다 떨어졌다 한다. main 의 SDK(0.10.0)로 구워도 같다 — 패드와 상관없다. 표준 기록은 CI 가 구운 6000.0 + 1.11.2 빌드로 남긴다(context-notes 「C1 conform」)
 - **이 맥에서 굽는 법** — `sample/` 을 job tmp 에 복사 → `ProjectVersion.txt` 를 6000.3.10f1 로 → `instrument` → manifest 의 SDK 를 `file:<worktree>/sdk/unity` 로, `com.unity.inputsystem` 을 더한다 → `Unity -batchmode -quit -projectPath … -buildTarget StandaloneOSX -executeMethod SampleBuild.Build -customBuildPath …/sample.app -activeInputHandler 1`(40초쯤). 이 맥 Unity 에는 Windows 빌드 모듈이 없다(`AndroidPlayer` · `LinuxStandaloneSupport` · macOS 만)
-- **이어달리기** — 단계 하나(`## C2` …) = main 에서 뗀 branch 하나 · PR 하나 · 세션 하나. 규칙은 [roadmap/checklist.md](../roadmap/checklist.md) 맨 위 블록 그대로(끝나면 `gh pr merge --merge` · 판을 올렸으면 tag · 진척 페이지 · 다음 세션 띄우기 · 앞 세션 `claude stop`). C3 은 Windows PC 가 와야 해서 띄우지 않는다
+- **이어달리기**는 `/ccli <단계>` 로 간다([.claude/skills/ccli/SKILL.md](../../.claude/skills/ccli/SKILL.md)). C3 은 Windows PC 가 와야 해서 띄우지 않는다
 - **PR #32 · `one-command-install` branch 는 main 에 합치지 않는다**(사용자 2026-11-17 「pr 32는 버려 저건 SDK 전달용으로 명칭만 변경 한거야」). 지우지도 않는다 — 전달용 zip 을 다시 만들 때 쓴다. main 의 심볼은 `CONTROL_CLI*` 그대로다
 - **Input System 원본** — `~/Projects/boss-room/Library/PackageCache/com.unity.inputsystem@57d0e36f6123`(1.18.0). 읽기만 한다
 - **실측 장비** — 이 맥 Unity `/Applications/Unity/Hub/Editor/6000.3.10f1`. 화면이 잠들면 `caffeinate -d -u -t 900` 을 건 채 돌린다
