@@ -382,6 +382,8 @@ Desktop 은 셸의 PATH 를 안 볼 수 있다 — `control-cli` · `node` 를 �
 |---|---|---|
 | Appium · 팜 입구 | `--url` | `PLATFORM_APPIUM_URL` (없으면 `http://127.0.0.1:4723`) — 잡기 · 게임 명령 주소는 여기서 `/wd/hub` 를 뗀 곳 |
 | 팜 토큰 (Bearer) | `--token` | `PLATFORM_APPIUM_TOKEN` — 둘 다 없으면 macOS Keychain 의 `control-cli-farm`. 한 번 넣는다: QA Hub `/account` 에서 발급한 PAT 를 복사한 채로 `security add-generic-password -U -a <맥 사용자> -s control-cli-farm -w "$(pbpaste)"` |
+| VISION 에 보일 요청한 사람 | — | `PLATFORM_APPIUM_REQUESTED_BY`. `hold` 가 사용 시작 본문 `requestedBy` 로 싣는다. 앞뒤 공백을 지우고 40글자까지만 보낸다. 줄바꿈 · 보이지 않는 문자가 있으면 빼고 보낸다. 화면 표시만 바뀌고 권한은 토큰 주인 그대로다 |
+| VISION 에 보일 용도 | — | `PLATFORM_APPIUM_PURPOSE`. `authoring`(테스트 작성) · `run`(실행)만 본문 `purpose` 로 싣고 다른 값은 뺀다 |
 | 게임 APK | `--app` | `PLATFORM_APP` |
 | 폰 | `--udid` | `PLATFORM_DEVICE_UDID` |
 | USB · PC · iOS 게임 포트 | `--port` | — (기본 13100) |

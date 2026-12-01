@@ -291,6 +291,33 @@ test('VISION 윈도우 PC — 조건 잡기 → zip 깔기 · 켜기 → 명령 
   }
 });
 
+test('hold 는 요청한 사람 · 용도 환경값을 VISION 이 받는 모양일 때만 폰 · PC 사용 시작 본문에 싣는다(ADR-065)', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  const by = (v: string, purpose?: string) => ({ PLATFORM_APPIUM_REQUESTED_BY: v, ...(purpose ? { PLATFORM_APPIUM_PURPOSE: purpose } : {}) });
+  const cases: [Record<string, string>, Record<string, string>][] = [
+    [{}, {}],
+    [by('  김QA ', 'authoring'), { requestedBy: '김QA', purpose: 'authoring' }],
+    [by('   ', 'run'), { purpose: 'run' }],
+    // 40글자는 UTF-16 칸이 아니라 글자로 센다
+    [by('😀'.repeat(41)), { requestedBy: '😀'.repeat(40) }],
+    [by('김\nQA', 'run'), { purpose: 'run' }],
+    [by('김\u200bQA'), {}],
+    [by('김QA', 'review'), { requestedBy: '김QA' }],
+  ];
+  try {
+    for (const [extra, label] of cases) {
+      const env = { PLATFORM_APPIUM_URL: f.url, ...extra };
+      await run(['hold'], { env, dir: own });
+      assert.deepEqual(f.state.holdBody, { minutes: 30, ...label }, `폰 ${JSON.stringify(extra)}`);
+      await run(['hold', '--pc'], { env, dir: own });
+      assert.deepEqual(f.state.holdBody, { minutes: 30, filter: 'platform=windows', ...label }, `PC ${JSON.stringify(extra)}`);
+    }
+  } finally {
+    f.server.close();
+  }
+});
+
 test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 60줄 통과', async () => {
   const f = await fakeFarm(standardScreen());
   const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
