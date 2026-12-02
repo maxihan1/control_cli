@@ -471,6 +471,15 @@ const stepsFor = (s: Sample): Step[] => [
     },
   },
   {
+    cmds: ['get', 'keys'],
+    label: 'L3 사전 키 get TouchProbe.Stats["STR"] · Stats.Count · Items[1001]',
+    run: async (g) => {
+      same('Stats["STR"]', await g.get('SampleCanvas', 'TouchProbe.Stats["STR"]'), 10);
+      same('Stats.Count', await g.get('SampleCanvas', 'TouchProbe.Stats.Count'), 2);
+      same('Items[1001]', await g.get('SampleCanvas', 'TouchProbe.Items[1001]'), 'sword');
+    },
+  },
+  {
     ui: 'uitk',
     cmds: ['get'],
     label: 'B UI Toolkit get UitkLoginButton text · UitkPanel layout.height · wait-prop',

@@ -31,6 +31,11 @@ namespace Sample
         public float[] Breaks = { 1.5f, 3f };
         public ProbeData Data;
 
+        // conform L3 사전 키 줄 — get Stats["STR"] · Stats.Count · Items[1001]. 열거 키는 키 글자를 열거로 바꾸는 길을 지나게 한다(Godot 샘플은 글자 키).
+        public enum Stat { STR, DEX }
+        public Dictionary<Stat, int> Stats = new Dictionary<Stat, int> { { Stat.STR, 10 }, { Stat.DEX, 7 } };
+        public Dictionary<int, string> Items = new Dictionary<int, string> { { 1001, "sword" } };
+
         // ScriptableObject 는 생성자에서 못 만든다 — AddComponent 가 바로 부르는 Awake 에서.
         private void Awake() => Data = ScriptableObject.CreateInstance<ProbeData>();
 

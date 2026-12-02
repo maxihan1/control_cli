@@ -117,7 +117,7 @@ static func names(o: Object, path: String) -> PackedStringArray:
 		parts.remove_at(0)
 	return parts
 
-# 「칸[i][j]」 → [이름, [i, j]]. 대괄호 안이 정수가 아니면 [null, []].
+# 「칸[i]["키"]」 → [이름, [i, "키"]]. 번호는 int, 따옴표 키는 글자. 대괄호 안이 정수도 따옴표 글자도 아니면 [null, []].
 static func _indexed(part: String) -> Array:
 	var open := part.find("[")
 	if open < 0:
@@ -125,6 +125,13 @@ static func _indexed(part: String) -> Array:
 	var at := []
 	var rest := part.substr(open)
 	while rest != "":
+		if rest.begins_with("[\""):
+			var end := rest.find("\"]", 2)
+			if end < 0:
+				return [null, []]
+			at.append(rest.substr(2, end - 2))
+			rest = rest.substr(end + 2)
+			continue
 		var close := rest.find("]")
 		var inner := rest.substr(1, close - 1) if close > 0 else ""
 		if not rest.begins_with("[") or not inner.is_valid_int():
@@ -133,7 +140,7 @@ static func _indexed(part: String) -> Array:
 		rest = rest.substr(close + 1)
 	return [part.left(open), at]
 
-# 칸 줄을 따라 읽는다 — [true, 값] 또는 [false, 까닭]. 배열은 [i]([-1] 은 마지막) · Count, 객체는 칸, 사전은 키, 벡터 · 색은 x · r 같은 칸.
+# 칸 줄을 따라 읽는다 — [true, 값] 또는 [false, 까닭]. 배열은 [i]([-1] 은 마지막) · Count, 객체는 칸, 사전은 키(.키 · ["키"] · [정수]) · Count, 벡터 · 색은 x · r 같은 칸.
 static func _walk(o: Object, parts: PackedStringArray) -> Array:
 	var v = o
 	var shown := ""
@@ -141,8 +148,9 @@ static func _walk(o: Object, parts: PackedStringArray) -> Array:
 		var r := _indexed(part)
 		var k = r[0]
 		if k == null:
-			return [false, "%s — 원소 번호는 [0] · [-1] 처럼 정수로 씁니다" % part]
-		if typeof(v) >= TYPE_ARRAY and k == "Count" and r[1].is_empty():
+			return [false, "%s — 원소 번호는 [0] · [-1] 처럼 정수로, 사전 키는 [\"STR\"] 처럼 따옴표로 씁니다" % part]
+		# 사전에 Count 키가 있으면 그 값이다.
+		if k == "Count" and r[1].is_empty() and (typeof(v) >= TYPE_ARRAY or v is Dictionary and not v.has(k)):
 			v = v.size()
 		elif v is Object and is_instance_valid(v) and k != "" and k in v:
 			v = v.get(k)
@@ -156,16 +164,24 @@ static func _walk(o: Object, parts: PackedStringArray) -> Array:
 			return [false, "%s 의 %s 에 %s 칸이 없습니다%s" % [_label(o), shown, k, _known(v)]]
 		shown += ("." if shown != "" else "") + k
 		for i in r[1]:
-			if typeof(v) < TYPE_ARRAY:
-				return [false, "%s 의 %s 은 배열이 아니라 [%d] 을 읽을 수 없습니다" % [_label(o), shown, i]]
-			var j: int = i + v.size() if i < 0 else i
-			if j < 0 or j >= v.size():
-				return [false, "%s 의 %s 은 %d개라 [%d] 이 없습니다" % [_label(o), shown, v.size(), i]]
-			v = v[j]
-			shown += "[%d]" % i
+			var bracket: String = "[%d]" % i if i is int else "[\"%s\"]" % i
+			# 사전은 [n] 도 키다. 글자 키는 String 이 없으면 StringName 으로 찾는다.
+			if v is Dictionary:
+				var key = i if i is int or v.has(i) else StringName(i)
+				if not v.has(key):
+					return [false, "%s 의 %s 에 %s 키가 없습니다%s" % [_label(o), shown, bracket, _known(v)]]
+				v = v[key]
+			elif i is int and typeof(v) >= TYPE_ARRAY:
+				var j: int = i + v.size() if i < 0 else i
+				if j < 0 or j >= v.size():
+					return [false, "%s 의 %s 은 %d개라 %s 이 없습니다" % [_label(o), shown, v.size(), bracket]]
+				v = v[j]
+			else:
+				return [false, "%s 의 %s 은 %s 아니라 %s 을 읽을 수 없습니다" % [_label(o), shown, "배열 · 사전이" if i is int else "사전이", bracket]]
+			shown += bracket
 	return [true, v]
 
-# 칸 이름을 몰라 짐작하지 않게 있는 칸을 붙인다 — 스크립트 변수 · 사전 키.
+# 칸 이름을 몰라 짐작하지 않게 있는 칸을 붙인다 — 스크립트 변수 · 사전 키(인벤토리처럼 큰 사전은 앞 20개만).
 static func _known(v) -> String:
 	var known := []
 	if v is Object and is_instance_valid(v) and v.get_script() != null:
@@ -173,7 +189,10 @@ static func _known(v) -> String:
 			if not (p["usage"] & (PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP)):
 				known.append(p["name"])
 	elif v is Dictionary:
-		known = v.keys().map(func(k): return str(k))
+		if v.is_empty():
+			return " — 비어 있습니다"
+		var more := " 외 %d개" % (v.size() - 20) if v.size() > 20 else ""
+		return " — 있는 키: " + " · ".join(v.keys().slice(0, 20).map(func(k): return str(k))) + more
 	return "" if known.is_empty() else " — 있는 칸: " + " · ".join(known)
 
 static func _label(o: Object) -> String:
@@ -185,7 +204,7 @@ static func get_prop(o: Object, path: String) -> Dictionary:
 
 static func set_prop(o: Object, path: String, text: String) -> Dictionary:
 	if "[" in path:
-		return fail("%s — 목록 원소([i])는 읽기만 합니다" % path)
+		return fail("%s — 목록 원소 · 사전 키([i] · [\"키\"])는 읽기만 합니다" % path)
 	var parts := names(o, path)
 	var walked := _walk(o, parts)
 	if not walked[0]:

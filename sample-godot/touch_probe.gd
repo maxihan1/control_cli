@@ -35,6 +35,10 @@ var Waves := [Wave.new("first", [3, 5]), Wave.new("boss", [1])]
 var Breaks := [1.5, 3.0]
 var Data := ProbeData.new()
 
+# conform L3 사전 키 줄 — get Stats["STR"] · Stats.Count · Items[1001]. Unity TouchProbe 와 같은 이름 · 값(Unity 는 열거 키).
+var Stats := {"STR": 10, "DEX": 7}
+var Items := {1001: "sword"}
+
 func _input(event) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
 		Output.text = "key I"

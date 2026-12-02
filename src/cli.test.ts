@@ -241,12 +241,32 @@ test('칸 경로 [i] · members 펼치기 — caps 에 nested 가 없는 옛 SDK
   }
 });
 
+test('사전 키 ["키"] — caps 에 keys 가 없는 옛 SDK 에는 보내지 않고 올릴 판을 알린다. [n] 은 목록 원소와 같은 글자라 보낸다', async () => {
+  const g = standardScreen();
+  const pc = await fakeTcp(g);
+  const port = String(pc.port);
+  try {
+    await cli('-s=keys', 'open', '--pc', '--port', port);
+    assert.match(await cli('-s=keys', 'get', 'SampleCanvas', 'TouchProbe.Stats["STR"]', '--port', port), /- 값: 10/);
+    await cli('-s=keys', 'close');
+    g.caps = g.caps.filter((c) => c !== 'keys');
+    await cli('-s=keys', 'open', '--pc', '--port', port);
+    const sent = g.commands.length;
+    await assert.rejects(cli('-s=keys', 'get', 'SampleCanvas', 'TouchProbe.Stats["STR"]', '--port', port), /사전 키\(\["키"\]\)를 못 읽습니다 — Unity SDK 0\.17\.0 · Godot SDK 0\.5\.0/);
+    assert.equal(g.commands.length, sent, '옛 SDK 에 ["키"] 를 보냈습니다');
+    assert.match(await cli('-s=keys', 'get', 'SampleCanvas', 'TouchProbe.Items[1001]', '--port', port), /- 값: "sword"/);
+    await cli('-s=keys', 'close');
+  } finally {
+    pc.server.close();
+  }
+});
+
 test('conform — 표준 화면이면 PC 는 일시정지 줄만 미실행, 다르면 종료 코드로 알린다', async () => {
   const ok = await fakeTcp(standardScreen());
   const bad = await fakeTcp(new FakeGame([node('Boot')]));
   try {
     await cli('-s=cf', 'open', '--pc', '--port', String(ok.port));
-    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 61 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 62 · 실패 0 · 미실행 1$/);
     await cli('-s=cf', 'close');
     await cli('-s=cf2', 'open', '--pc', '--port', String(bad.port));
     await assert.rejects(cli('-s=cf2', 'conform', '--port', String(bad.port)), /통과 \d+ · 실패 [1-9]/);
@@ -337,14 +357,14 @@ test('hold 는 번호를 줘도 · 빈 폰을 골라도 exclusive 를 싣고, �
   }
 });
 
-test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 62줄 통과', async () => {
+test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 63줄 통과', async () => {
   const f = await fakeFarm(standardScreen());
   const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
   const fc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_APP: 'http://builds/qa.apk' }, dir: own });
   try {
     await fc('hold');
     await fc('-s=fc', 'open');
-    assert.match(await fc('-s=fc', 'conform'), /통과 62 · 실패 0 · 미실행 0$/);
+    assert.match(await fc('-s=fc', 'conform'), /통과 63 · 실패 0 · 미실행 0$/);
     assert.ok(f.seen.includes('POST /wd/hub/session/S1/execute/sync'));
     await fc('-s=fc', 'close');
     await fc('release');
@@ -616,7 +636,7 @@ test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고
   let ws = await fakeRelayGame(game, url);
   try {
     assert.match(await cli('-s=relay', 'open', '--relay', url), /^세션 relay 열림 — com\.fake\.game 1\.0 \(relay · macOS · FakeBook\) · fake 0 · SDK 0\.3\.0/m);
-    assert.match(await cli('-s=relay', 'conform'), /\n통과 61 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=relay', 'conform'), /\n통과 62 · 실패 0 · 미실행 1$/);
     ws.close();
     // relay 가 끊김을 알기 전이면 502(끊겼습니다), 안 뒤면 404(붙어 있지 않습니다)
     await assert.rejects(cli('-s=relay', 'snapshot'), /relay 에 붙어 있지 않습니다|relay 와 끊겼습니다/);

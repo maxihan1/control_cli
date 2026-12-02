@@ -261,7 +261,7 @@ namespace ControlCli
 
         private static string Write(object owner, Type type, string[] parts, int start, string text, string prop)
         {
-            if (prop.IndexOf('[') >= 0) return Fail(prop + " — 목록 원소([i])는 읽기만 합니다");
+            if (prop.IndexOf('[') >= 0) return Fail(prop + " — 목록 원소 · 사전 키([i] · [\"키\"])는 읽기만 합니다");
             if (!Walk(owner, type, parts, start, false, out _, out var owners, out var members, out var problem)) return Fail(problem);
             var last = parts.Length - 1;
             if (!Writable(members[last])) return Fail(prop + " 은 읽기 전용입니다");
@@ -285,11 +285,11 @@ namespace ControlCli
             problem = null;
             for (var i = start; i < parts.Length; i++)
             {
-                // 「WaveDatas[5]」은 칸 WaveDatas 의 5번 원소 — 원소 번호는 읽기(Write 가 [ 를 먼저 거절)에서만 온다.
+                // 「WaveDatas[5]」은 칸 WaveDatas 의 5번 원소, 「Stats["STR"]」은 사전 Stats 의 STR 키 — 읽기(Write 가 [ 를 먼저 거절)에서만 온다.
                 var name = Indexed(parts[i], out var at);
                 if (name == null)
                 {
-                    problem = parts[i] + " — 원소 번호는 [0] · [-1] 처럼 정수로 씁니다";
+                    problem = parts[i] + " — 원소 번호는 [0] · [-1] 처럼 정수로, 사전 키는 [\"STR\"] 처럼 따옴표로 씁니다";
                     return false;
                 }
                 // 요소에서 바로 읽을 때(GetOn) 첫 칸 앞은 그 요소 타입 이름이다.
@@ -323,33 +323,62 @@ namespace ControlCli
                 var shown = (i > 0 ? string.Join(".", parts, 0, i) + "." : "") + name;
                 foreach (var n in at)
                 {
-                    if (!(value is IList items))
+                    var keyText = n as string ?? ((int)n).ToString(CultureInfo.InvariantCulture);
+                    var bracket = n is string ? "[\"" + keyText + "\"]" : "[" + keyText + "]";
+                    // 사전은 [n] 도 키다. 키 글자를 키 타입(글자 · 열거 · 숫자)으로 바꿔 찾는다.
+                    if (value is IDictionary dict)
                     {
-                        problem = shown + (value == null ? " 이 null 이라" : " 은 목록(배열 · List)이 아니라(" + TypeName(value.GetType()) + ")") + " [" + n + "] 을 읽을 수 없습니다";
+                        // 열거 키 사전에 없는 이름도 여기서 걸린다 — 있는 키를 같이 붙인다.
+                        if (!Parse(keyText, KeyType(dict), out var key, out var bad))
+                        {
+                            problem = shown + bracket + " — 키 " + bad + Keys(dict);
+                            return false;
+                        }
+                        if (!dict.Contains(key))
+                        {
+                            problem = shown + " 에 " + bracket + " 키가 없습니다" + Keys(dict);
+                            return false;
+                        }
+                        value = dict[key];
+                    }
+                    else if (n is int index && value is IList items)
+                    {
+                        var k = index < 0 ? items.Count + index : index;
+                        if (k < 0 || k >= items.Count)
+                        {
+                            problem = shown + " 은 " + items.Count + "개라 " + bracket + " 이 없습니다";
+                            return false;
+                        }
+                        value = items[k];
+                    }
+                    else
+                    {
+                        problem = shown + (value == null ? " 이 null 이라" : " 은 " + (n is int ? "목록(배열 · List) · 사전" : "사전") + "이 아니라(" + TypeName(value.GetType()) + ")") + " " + bracket + " 을 읽을 수 없습니다";
                         return false;
                     }
-                    var k = n < 0 ? items.Count + n : n;
-                    if (k < 0 || k >= items.Count)
-                    {
-                        problem = shown + " 은 " + items.Count + "개라 [" + n + "] 이 없습니다";
-                        return false;
-                    }
-                    value = items[k];
-                    shown += "[" + n + "]";
+                    shown += bracket;
                 }
             }
             return true;
         }
 
-        // 「칸[i][j]」 → 칸 이름과 번호들. 대괄호 안이 정수가 아니면 null.
-        private static string Indexed(string part, out int[] at)
+        // 「칸[i]["키"]」 → 칸 이름과 번호(int) · 따옴표 키(string)들. 대괄호 안이 정수도 따옴표 글자도 아니면 null.
+        private static string Indexed(string part, out object[] at)
         {
-            at = new int[0];
+            at = new object[0];
             var open = part.IndexOf('[');
             if (open < 0) return part;
-            var list = new List<int>();
+            var list = new List<object>();
             for (var rest = part.Substring(open); rest.Length > 0;)
             {
+                if (rest.StartsWith("[\"", StringComparison.Ordinal))
+                {
+                    var end = rest.IndexOf("\"]", 2, StringComparison.Ordinal);
+                    if (end < 0) return null;
+                    list.Add(rest.Substring(2, end - 2));
+                    rest = rest.Substring(end + 2);
+                    continue;
+                }
                 var close = rest.IndexOf(']');
                 if (rest[0] != '[' || close < 0 || !int.TryParse(rest.Substring(1, close - 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n)) return null;
                 list.Add(n);
@@ -357,6 +386,24 @@ namespace ControlCli
             }
             at = list.ToArray();
             return part.Substring(0, open);
+        }
+
+        // Dictionary<Stat, int> 의 Stat. 제네릭이 아닌 사전(Hashtable)은 object 라 키 글자 그대로 찾는다.
+        private static Type KeyType(IDictionary dict)
+        {
+            foreach (var t in dict.GetType().GetInterfaces())
+                if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IDictionary<,>)) return t.GetGenericArguments()[0];
+            return typeof(object);
+        }
+
+        // 키를 몰라 짐작하지 않게 있는 키를 붙인다. 인벤토리처럼 큰 사전은 실패 글이 화면을 덮지 않게 앞 20개만.
+        private static string Keys(IDictionary dict)
+        {
+            var names = new List<string>();
+            foreach (var k in dict.Keys)
+                if (names.Count < 20) names.Add(Convert.ToString(k, CultureInfo.InvariantCulture));
+            if (names.Count == 0) return " — 비어 있습니다";
+            return " — 있는 키: " + string.Join(" · ", names) + (dict.Count > 20 ? " 외 " + (dict.Count - 20) + "개" : "");
         }
 
         // 칸 이름을 몰라 짐작하지 않게 있는 칸을 붙인다. 빠진 칸은 리플렉션에도 안 보여 원래 없는 것과 가를 수 없다 — IL2CPP 빌드에서만 그 말을 붙인다.

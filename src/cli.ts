@@ -73,7 +73,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   drag <ref|주소> <ref|주소> [--via <주소>]… [--duration <초>]
   type <ref|주소> <글자>
   text <ref|주소>                                  글자 읽기
-  get <ref|주소> <컴포넌트.칸>                     속성 읽기 (PlayerController.moveSpeed) — 배열 · List 는 칸[i] · 칸.Count (Spawner.Waves[5].MaxHP)
+  get <ref|주소> <컴포넌트.칸>                     속성 읽기 (PlayerController.moveSpeed) — 배열 · List 는 칸[i] · 칸.Count (Spawner.Waves[5].MaxHP), 사전은 칸["키"] (Player.Stats["STR"])
   find <ref|주소> [--inactive] [--camera <주소>]     답의 x · y 는 화면 가운데 · inactive 는 꺼진 것도
   find-all <주소> [--inactive] [--camera <주소>]    맞는 것 전부
   find-at <x> <y> [--camera <주소>]                 좌표의 맨 위(살펴볼 때만 — Ran 줄 없음)
