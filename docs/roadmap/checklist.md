@@ -8,6 +8,7 @@
 - **P5 인스펙터 · Recorder 끝** — PR #29 합침 · `v0.13.0`(CLI 0.13.0 · Unity SDK 0.10.0 · Godot SDK 0.1.0 그대로). `control-cli inspect`(로컬 웹 화면 · 토큰) · Recorder(`src/recorder.ts` — 동작 셋 · 확인 둘 → TS · Python · C# · Java · Robot) · `replay` · `export` · 마지막 open 연결(`last-open.json`) · 세션이 `open --port` 를 기억. 이 맥 Unity · Godot macOS 앱으로 기록 → replay · TS · Python · Java 초록, C# · Robot 은 CI `drivers` 잡
 - **콘솔별 가상 패드 · Windows 지원(2026-11-17 사용자 승인)** — 따로 선 줄기다. C1 · C2 끝(`v0.15.0`), C3 은 Windows PC 가 와야 해서 기다린다. 칸과 다음 걸음은 [docs/console/checklist.md](../console/checklist.md)
 - **다음 P7 Unreal — 사용자 결정 기다림(세션 안 띄움)** — 이 맥에 Unreal 이 없고 CI 러너가 정해지지 않았다(plan.md 「열린 결정」 Unreal CI — 자체 러너 · Epic 컨테이너는 Epic–GitHub 계정 잇기 · 디스크 100GB+). 사용자가 ① 러너(이 맥에 UE 5.4+ 를 깔아 self-hosted · 다른 기계 · Epic 컨테이너) ② 판을 정하면 그때 `p7-plan.md` 부터. P8 GameMaker · P9 RPG Maker 도 라이선스(Igor CLI · MZ 코어 스크립트)라 같은 까닭으로 기다린다
+- **리니지 라이크 대비 후보(2026-12-02). 사용자 결정 기다림(세션 안 띄움)**. 화면 글자 기록 · 값 변경 감시 · 딕셔너리 키 읽기 · 클라이언트마다 다른 포트 · 값 검색. 이유 · 고칠 곳은 [plan.md](plan.md) 6절, 칸은 이 파일 맨 끝 `## 후보` 다. 번호 없는 머리라 다음 단계로 고르지 않는다
 - 진척 페이지(전체) — https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK (db 의 `meta/state` · `phases`(U0~U8 · P0~P10 · 번외, `done`/`total` 은 체크리스트 칸 수) · `tasks`(지금 단계 Task) · `log`). 체크리스트 칸을 바꾸거나 Task 가 끝날 때마다 ArtifactData 로 고친다(`status` 는 done · partial · doing · blocked · todo) — 페이지는 다시 publish 하지 않는다
 - 실기기 길 — 팜 토큰 길이 401(아래 「팜 연결」)이라 이 맥에 USB 로 꽂힌 폰에 adb 로 깔고 켠다(`open --relay` 는 깔기와 상관없이 붙는다). CI APK 는 잡마다 서명 키가 달라 다른 빌드로 바꿀 때 `adb uninstall` 이 먼저다 — 자동 권한이 막아 사용자가 `! ~/Library/Android/sdk/platform-tools/adb -s <serial> uninstall com.maxihan1.controlcli.sample` 로 지운다. `adb install` 출력은 자르지 말고 끝까지 본다(실패를 놓치면 옛 앱이 돈다)
 - 밖 공개 relay 시험 — cloudflared quick tunnel(`cloudflared tunnel --url http://127.0.0.1:<토큰 relay 포트>`, 계정 없는 임시 `trycloudflare.com` 주소)이 `wss` 를 그대로 넘긴다. 토큰은 job tmp 에만, 시험 뒤 터널 · relay 를 끈다. `farm.maxihan.com` 은 Devicefarm 의 SSH 터널이라 손대지 않는다
@@ -147,3 +148,11 @@
 - P2-C — `touchDown` · `touchMove` · `touchUp` · `swipe` · `longPress` · `mouseMove` · `scroll` · `keyDown` · `keyUp` · `tilt` · `pointer` · `resetInput`, `click` · `tap` 의 `{ count?, interval? }` · `drag` 의 `{ via?, duration? }` · `key` 의 `{ duration?, power? }` · `key` 의 `A+LeftShift`(꼴은 control_cli `src/game.ts`). `at` 은 주소 글자 또는 `{x, y}`, 시간은 초. 모두 SDK 한 명령이라 되풀이는 없다
 - P2-B — `findAll` · `findAt` · `parent` · `waitForProp` · `components` · `members` · `setText`, `find` · `get` · `set` · `callMethod` · `click` · `drag` 의 마지막 옵션 `{ inactive?, camera? }`, `screenshot(format)`(꼴은 control_cli `src/game.ts`). `parent` · `waitForProp` 은 바깥 되풀이라 kit 에도 같은 되풀이가 든다. 선택자는 SDK 가 풀어 kit 은 글자를 그대로 넘긴다
 - P2-A — `callMethod` · `set` · `callStatic` · `getStatic` · `setStatic` · `pref` · `setPref` · `deletePref` · `clearPrefs` · `timeScale` · `setTimeScale` · `scenes` · `loadScene` · `unloadScene` · `waitForScene`(꼴은 control_cli `src/game.ts`). `loadScene` · `unloadScene` · `waitForScene` 은 `scenes` 를 되풀이하는 바깥 기다리기라 kit 에도 같은 되풀이가 든다
+
+## 후보. 리니지 라이크 대비 (사용자 결정 기다림)
+이유 · 지금 상태 · 고칠 곳은 [plan.md](plan.md) 6절. 시작하면 번호를 붙여 단계로 옮긴다.
+- [ ] 화면 글자 기록. 글자가 뜨거나 바뀔 때마다 번호를 붙여 두고 번호 뒤만 준다(`logs` 형태)
+- [ ] 값 변경 감시. 등록한 경로를 매 프레임 읽고 바뀌면 한 줄씩 남긴다(`logs` · `events` 형태)
+- [ ] 딕셔너리 키 읽기. `stats["STR"]`(목록 `[i]` 는 0.18.0 에 있음)
+- [ ] 클라이언트마다 다른 포트. 실행 인자로 받는다(Unity · Godot SDK). Device VISION PC 에이전트는 다른 저장소
+- [ ] 값 검색. 값으로 변수를 고르고 다음 값으로 좁힌다(이름 난독화 대안)
