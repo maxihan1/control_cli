@@ -485,6 +485,21 @@ public class ControlCli {
 
     public Map<String, Object> texts() { return texts(Map.of()); }
 
+    /** 값 변경 감시 등록 — 이 칸을 매 프레임 읽어 바뀔 때마다 changes 에 남긴다. 답은 get · static-get 과 같은 지금 값. 같은 칸을 다시 보내면 값만 준다. 게임을 다시 켜면 풀린다
+     * @param prop 컴포넌트.칸[.칸…](get 과 같다) · target 이 없으면 타입.칸[.칸…]
+     * @param options 고를 칸 — target: 오브젝트 주소 — 없으면 prop 이 static 주소(static-get 과 같다)
+     */
+    public Map<String, Object> watch(String prop, Map<String, ?> options) { return send("watch", fields(only(options, "target"), "prop", prop)); }
+
+    public Map<String, Object> watch(String prop) { return watch(prop, Map.of()); }
+
+    /** 값 변경 기록(최근 500개) — watch 한 칸이 바뀐 프레임마다 한 줄(before → value). 읽히지 않는 동안은 적지 않는다
+     * @param options 고를 칸 — since: 받아 둔 last — 그 번호 뒤만
+     */
+    public Map<String, Object> changes(Map<String, ?> options) { return send("changes", fields(only(options, "since"))); }
+
+    public Map<String, Object> changes() { return changes(Map.of()); }
+
     /** 명령 JSON 하나를 이 드라이버 메서드로 보낸다 — conform --driver 의 다리 */
     public Map<String, Object> dispatch(String cmd, Map<String, Object> a) {
         return switch (cmd) {
@@ -536,6 +551,8 @@ public class ControlCli {
             case "events" -> events(without(a));
             case "sdk-log" -> sdkLog(bool(a, "on"));
             case "texts" -> texts(without(a));
+            case "watch" -> watch(str(a, "prop"), without(a, "prop"));
+            case "changes" -> changes(without(a));
             default -> throw new GameException("모르는 명령입니다: " + cmd);
         };
     }

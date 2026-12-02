@@ -1,7 +1,8 @@
-# 저장 값(ConfigFile) · 시간 배율 · 장면 열기 · 닫기 · 목록 · 알림과 로그 통(errors · logs · events)
+# 저장 값(ConfigFile) · 시간 배율 · 장면 열기 · 닫기 · 목록 · 알림과 로그 통(errors · logs · events) · 화면 글자 · 값 감시
 extends RefCounted
 
 const Nodes := preload("nodes.gd")
+const Props := preload("props.gd")
 
 # 번호를 붙여 최근 것만 들고 있다가 「이 번호 뒤」를 돌려주는 통 — 로그는 다른 스레드에서도 넣는다.
 class Feed:
@@ -114,6 +115,55 @@ static func _scan_texts(record: bool) -> void:
 # 그려지는 노드만 — 글자 칸이 있는 데이터 노드는 화면 글자가 아니다. n 은 타입 없이 받아야 Node 에 없는 is_visible_in_tree 를 부를 수 있다.
 static func _drawn(n) -> bool:
 	return (n is CanvasItem or n is Node3D) and n.is_visible_in_tree()
+
+# ── 값 감시 ───────────────────────────────────────────
+
+static var changes := Feed.new("changes", 500)
+# watch 로 등록한 칸 — {target, prop, seen(값 JSON), value, node}. target 이 비면 static 주소다.
+static var _watches := []
+
+# 처음 읽기가 실패하면 등록하지 않고 그 실패를 준다 — 틀린 이름을 바로 안다. 같은 칸을 다시 보내면 값만 준다.
+static func watch(target: String, prop: String) -> Dictionary:
+	var w := {"target": target, "prop": prop, "node": null}
+	var r := _read_watch(w)
+	if not r["ok"]:
+		return r
+	for x in _watches:
+		if x["target"] == target and x["prop"] == prop:
+			return r
+	w["value"] = r["value"]
+	w["seen"] = JSON.stringify(r["value"])
+	_watches.append(w)
+	return r
+
+# control_cli.gd _process 가 매 프레임 부른다. 읽히지 않는 프레임은 건너뛰고 앞 값을 둔다.
+# 값은 JSON 글자로 견준다 — GDScript == 는 타입이 다르면 오류가 날 수 있다.
+static func tick_watches() -> void:
+	for w in _watches:
+		var r := _read_watch(w)
+		if not r["ok"]:
+			continue
+		var seen := JSON.stringify(r["value"])
+		if seen == w["seen"]:
+			continue
+		var d := {"occurredAt": stamp(), "prop": w["prop"], "value": r["value"], "before": w["value"]}
+		if w["target"] != "":
+			d["target"] = w["target"]
+		changes.add(d)
+		w["value"] = r["value"]
+		w["seen"] = seen
+
+# 등록 때 찾은 노드를 계속 읽는다. 없어지면(free — 다시 만든 플레이어) 주소로 다시 찾는다.
+# ponytail: 없는 동안은 매 프레임 주소로 찾는다 — 오래 없는 칸이 많아 무거우면 1초마다로 줄인다.
+static func _read_watch(w: Dictionary) -> Dictionary:
+	if w["target"] == "":
+		return Props.get_static(w["prop"])
+	if not is_instance_valid(w["node"]):
+		var f := Nodes.find(w["target"], false)
+		if not f.has("trail"):
+			return Props.fail(f["problem"])
+		w["node"] = f["trail"][-1]
+	return Props.get_prop(w["node"], w["prop"])
 
 # ── 장면 ──────────────────────────────────────────────
 

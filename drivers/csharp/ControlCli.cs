@@ -364,6 +364,15 @@ public class Game
     /// <param name="since">받아 둔 last — 그 번호 뒤만</param>
     public JsonObject Texts(double? since = null) => Send("texts", new() { ["since"] = since });
 
+    /// <summary>값 변경 감시 등록 — 이 칸을 매 프레임 읽어 바뀔 때마다 changes 에 남긴다. 답은 get · static-get 과 같은 지금 값. 같은 칸을 다시 보내면 값만 준다. 게임을 다시 켜면 풀린다</summary>
+    /// <param name="prop">컴포넌트.칸[.칸…](get 과 같다) · target 이 없으면 타입.칸[.칸…]</param>
+    /// <param name="target">오브젝트 주소 — 없으면 prop 이 static 주소(static-get 과 같다)</param>
+    public JsonObject Watch(string prop, string? target = null) => Send("watch", new() { ["prop"] = prop, ["target"] = target });
+
+    /// <summary>값 변경 기록(최근 500개) — watch 한 칸이 바뀐 프레임마다 한 줄(before → value). 읽히지 않는 동안은 적지 않는다</summary>
+    /// <param name="since">받아 둔 last — 그 번호 뒤만</param>
+    public JsonObject Changes(double? since = null) => Send("changes", new() { ["since"] = since });
+
     /// <summary>명령 JSON 하나를 이 드라이버 메서드로 보낸다 — conform --driver 의 다리</summary>
     public JsonObject Dispatch(string cmd, JsonObject a) => cmd switch
     {
@@ -415,6 +424,8 @@ public class Game
         "events" => Events(since: N(a, "since")),
         "sdk-log" => SdkLog(B(a, "on")!.Value),
         "texts" => Texts(since: N(a, "since")),
+        "watch" => Watch(S(a, "prop")!, target: S(a, "target")),
+        "changes" => Changes(since: N(a, "since")),
         _ => throw new GameException($"모르는 명령입니다: {cmd}"),
     };
     // ── 생성 끝 ──

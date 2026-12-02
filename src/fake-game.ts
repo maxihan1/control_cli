@@ -106,7 +106,7 @@ const SCREEN = [2400, 1080];
 // SDK SdkLog 와 같은 줄 — 이름 칸은 그대로, 값 칸은 「이름=***」, 실패 글 속 입력값도 ***. 알림 읽기와 sdk-log 자신은 안 적는다
 const NAMED = ['target', 'to', 'name', 'method', 'prop', 'key'];
 const SECRET = ['text', 'value', 'args'];
-const QUIET = ['logs', 'events', 'errors', 'sdk-log', 'texts'];
+const QUIET = ['logs', 'events', 'errors', 'sdk-log', 'texts', 'changes'];
 const valuesOf = (c: Command, k: string) => (Array.isArray(c[k]) ? (c[k] as unknown[]).map(String) : typeof c[k] === 'string' ? [c[k] as string] : []).filter((s) => s !== '');
 function sdkLine(c: Command, r: Reply): string {
   const head = ['[ControlCli]', c.cmd, ...NAMED.filter((k) => typeof c[k] === 'string' && c[k] !== '').map((k) => c[k] as string), ...SECRET.filter((k) => valuesOf(c, k).length > 0).map((k) => `${k}=***`)];
@@ -157,6 +157,9 @@ export class FakeGame {
   events: Record<string, unknown>[] = [];
   /** 화면 글자 기록 — SDK 는 매 프레임 훑지만 가짜는 text-set 만 적는다 */
   texts: Record<string, unknown>[] = [];
+  /** 값 감시 — SDK 는 매 프레임 다시 읽지만 가짜는 명령을 받을 때마다 */
+  watches: { target?: string; prop: string; value: unknown }[] = [];
+  changes: Record<string, unknown>[] = [];
   /** sdk-log 켬 — 받은 명령마다 SDK 와 같은 한 줄을 logs 에 */
   sdkLog = false;
   private pending?: { left: number; open: () => void };
@@ -304,7 +307,25 @@ export class FakeGame {
   handle(c: Command): Reply {
     const r = this.reply(c);
     if (this.sdkLog && !QUIET.includes(c.cmd)) this.log('Log', sdkLine(c, r));
+    this.tickWatches();
     return r;
+  }
+
+  /** watch 칸을 get · static-get 으로 다시 읽어 바뀐 것을 적는다 — 다시 읽기는 받은 명령 목록에 안 남긴다. 읽히지 않으면 건너뛴다 */
+  private readWatch(w: { target?: string; prop: string }): Reply {
+    const sent = this.commands.length;
+    const r = this.reply({ cmd: w.target === undefined ? 'static-get' : 'get', target: w.target, prop: w.prop });
+    this.commands.length = sent;
+    return r;
+  }
+
+  private tickWatches(): void {
+    for (const w of this.watches) {
+      const r = this.readWatch(w);
+      if (!r.ok || JSON.stringify(r.value) === JSON.stringify(w.value)) continue;
+      this.changes.push({ occurredAt: STAMP, ...(w.target === undefined ? {} : { target: w.target }), prop: w.prop, value: r.value, before: w.value });
+      w.value = r.value;
+    }
   }
 
   private reply(c: Command): Reply {
@@ -380,10 +401,17 @@ export class FakeGame {
       }
       case 'errors':
         return { ok: true, last: 0, errors: [] };
+      case 'watch': {
+        const w = { target: c.target as string | undefined, prop: c.prop as string };
+        const r = this.readWatch(w);
+        if (r.ok && !this.watches.some((x) => x.target === w.target && x.prop === w.prop)) this.watches.push({ ...w, value: r.value });
+        return r;
+      }
       case 'logs':
       case 'events':
-      case 'texts': {
-        const items = c.cmd === 'logs' ? this.logs : c.cmd === 'events' ? this.events : this.texts;
+      case 'texts':
+      case 'changes': {
+        const items = c.cmd === 'logs' ? this.logs : c.cmd === 'events' ? this.events : c.cmd === 'texts' ? this.texts : this.changes;
         const since = Number(c.since ?? 0);
         return { ok: true, last: items.length, [c.cmd]: items.slice(since).map((x, i) => ({ seq: since + i + 1, ...x })) };
       }
