@@ -328,9 +328,10 @@ namespace ControlCli
                     // 사전은 [n] 도 키다. 키 글자를 키 타입(글자 · 열거 · 숫자)으로 바꿔 찾는다.
                     if (value is IDictionary dict)
                     {
+                        // 열거 키 사전에 없는 이름도 여기서 걸린다 — 있는 키를 같이 붙인다.
                         if (!Parse(keyText, KeyType(dict), out var key, out var bad))
                         {
-                            problem = shown + bracket + " — 키 " + bad;
+                            problem = shown + bracket + " — 키 " + bad + Keys(dict);
                             return false;
                         }
                         if (!dict.Contains(key))
