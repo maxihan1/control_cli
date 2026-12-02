@@ -351,3 +351,10 @@
 - 등록할 때 찾은 오브젝트를 들고 있다가 없어지면 주소로 다시 찾는다. 매 프레임 주소로 찾으면 트리를 내려가며 GC 쓰레기가 생긴다(L1 과 같은 이유)
 - 값은 가리지 않는다. 케이스가 직접 고른 칸이고 `get` 도 가리지 않는다
 - 값 비교는 `get` 답의 JSON 글자로 한다. Unity 는 `Props.Get` 답 `{"ok":true,"value":…}` 에서 값만 떼고, Godot 는 `JSON.stringify` 로 견준다(GDScript `==` 는 타입이 다르면 오류가 날 수 있다)
+
+## 2026-12-02 — L2 확인
+
+- 이 맥 — 6000.3.10f1 로 직접 구운 macOS 샘플(Input System · `-activeInputHandler 1` · SDK 0.16.0 `file:`) conform "통과 61 · 실패 0 · 미실행 1"(미실행은 PC 일시정지). L1 때 옛 Input 으로 구워 실패하던 탐침 줄 8개도 Input System 빌드에서는 통과했다
+- 같은 앱에서 static 칸을 연달아 세 번 바꾸면 세 줄(`watch-… → rapid-a → rapid-b → rapid-c`)이 남는다. `scene-load Sample` 로 StatusText 를 새로 만든 뒤 바꾼 값도 `target: StatusText` 로 남았다(없어진 오브젝트를 주소로 다시 찾음). conform 의 장면 줄(Sample 을 다시 연다)이 지난 뒤에도 감시가 이어졌다
+- Godot CI 4.5.2 · 4.7.2 conform "통과 52 · 실패 0 · 미실행 10"(L1 때 51 에서 L2 줄 하나가 늘었다)
+- CI(sample run 46804841378) — `conform-windows` "통과 61 · 실패 0 · 미실행 1"(미실행은 PC 일시정지), 빌드 9개 통과. 6000.0 Android(옛 Input) · StandaloneOSX(Input System) 두 빌드는 game-ci CLI `GitHub API returned 403`(러너 사정)이라 실패한 잡만 다시 돌려 11개 모두 통과했다. cli · drivers · sdk-compile · godot 통과

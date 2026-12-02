@@ -9,7 +9,8 @@
 - **콘솔별 가상 패드 · Windows 지원(2026-11-17 사용자 승인)** — 따로 선 줄기다. C1 · C2 끝(`v0.15.0`), C3 은 Windows PC 가 와야 해서 기다린다. 칸과 다음 걸음은 [docs/console/checklist.md](../console/checklist.md)
 - **다음 P7 Unreal — 사용자 결정 기다림(세션 안 띄움)** — 이 맥에 Unreal 이 없고 CI 러너가 정해지지 않았다(plan.md 「열린 결정」 Unreal CI — 자체 러너 · Epic 컨테이너는 Epic–GitHub 계정 잇기 · 디스크 100GB+). 사용자가 ① 러너(이 맥에 UE 5.4+ 를 깔아 self-hosted · 다른 기계 · Epic 컨테이너) ② 판을 정하면 그때 `p7-plan.md` 부터. P8 GameMaker · P9 RPG Maker 도 라이선스(Igor CLI · MZ 코어 스크립트)라 같은 까닭으로 기다린다
 - **리니지 라이크 대비 L1~L5(2026-12-02 사용자 "하나씩 진행하자")**. L1 화면 글자 기록 → L2 값 변경 감시 → L3 딕셔너리 키 읽기 → L4 클라이언트마다 다른 포트 → L5 값 검색 차례로 이어 달린다. 이유 · 고칠 곳은 [plan.md](plan.md) 6절, 칸은 이 파일 맨 끝 `## L1` ~ `## L5`, 계획은 `lN-plan.md`
-- **L1 화면 글자 끝** — PR #58 · `v0.20.0`(CLI 0.20.0 · Unity SDK 0.15.0 · Godot SDK 0.3.0). `texts [번호]` 는 처음 부른 때부터 SDK 가 매 프레임 화면 글자를 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다(Unity `ScreenTexts.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`). L2 값 변경 감시는 같은 번호 통 · 매 프레임 자리를 이어 쓰면 된다. 다음은 L2([l1-plan.md](l1-plan.md) 형태로 `l2-plan.md` 부터)
+- **L1 화면 글자 끝** — PR #58 · `v0.20.0`(CLI 0.20.0 · Unity SDK 0.15.0 · Godot SDK 0.3.0). `texts [번호]` 는 처음 부른 때부터 SDK 가 매 프레임 화면 글자를 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다(Unity `ScreenTexts.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`).
+- **L2 값 변경 감시 끝**. PR #59 · `v0.21.0`(CLI 0.21.0 · Unity SDK 0.16.0 · Godot SDK 0.4.0). `watch <ref|주소> <컴포넌트.칸>` · `watch <타입.칸>`(static)으로 등록하면 SDK 가 매 프레임 읽어 바뀐 프레임마다 `changes` 에 `before → value` 한 줄을 남긴다(Unity `Watches.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`). 읽기는 `get` · `static-get` 함수를 그대로 부르므로 L3 딕셔너리 키는 칸 경로(Unity `Props.Walk` · Godot `props.gd` `_walk`)만 고치면 `watch` 에도 든다. 다음은 L3([l2-plan.md](l2-plan.md) 형태로 `l3-plan.md` 부터)
 - 진척 페이지(전체) — https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK (db 의 `meta/state` · `phases`(U0~U8 · P0~P10 · 번외, `done`/`total` 은 체크리스트 칸 수) · `tasks`(지금 단계 Task) · `log`). 체크리스트 칸을 바꾸거나 Task 가 끝날 때마다 ArtifactData 로 고친다(`status` 는 done · partial · doing · blocked · todo) — 페이지는 다시 publish 하지 않는다
 - 실기기 길 — 팜 토큰 길이 401(아래 「팜 연결」)이라 이 맥에 USB 로 꽂힌 폰에 adb 로 깔고 켠다(`open --relay` 는 깔기와 상관없이 붙는다). CI APK 는 잡마다 서명 키가 달라 다른 빌드로 바꿀 때 `adb uninstall` 이 먼저다 — 자동 권한이 막아 사용자가 `! ~/Library/Android/sdk/platform-tools/adb -s <serial> uninstall com.maxihan1.controlcli.sample` 로 지운다. `adb install` 출력은 자르지 말고 끝까지 본다(실패를 놓치면 옛 앱이 돈다)
 - 밖 공개 relay 시험 — cloudflared quick tunnel(`cloudflared tunnel --url http://127.0.0.1:<토큰 relay 포트>`, 계정 없는 임시 `trycloudflare.com` 주소)이 `wss` 를 그대로 넘긴다. 토큰은 job tmp 에만, 시험 뒤 터널 · relay 를 끈다. `farm.maxihan.com` 은 Devicefarm 의 SSH 터널이라 손대지 않는다
@@ -143,6 +144,7 @@
 - [ ] 설계 · 구현 계획 · `sdk/cryengine/` · 표준 화면 · `conform`
 
 ### test_platform 다음 줄 (이 저장소에서는 고치지 않는다)
+- L1 · L2 — `texts(since)` · `watch(target, prop)` · `watchStatic(prop)` · `changes(since)`(꼴은 control_cli `src/game.ts` 의 `GameTexts` · `GameChanges`). `watch` 는 Ran 줄이 있어 kit 에 없으면 케이스에서 안 돈다. 케이스 증적에 `game-changes.txt`(시작 때 `changes()` 의 `last` 뒤, 줄마다 `target prop before → value`)를 남기는 안
 - 단계마다 새 명령의 `game.*` 함수를 kit(`packages/kit/src/runtime/game.ts`)에 같은 이름으로 더한다 — 안 그러면 `Ran:` 줄이 케이스에서 안 돈다
 - P3-A — 팜 화면에 relay 연결 표시(`GET /games` 꼴 · key `<앱>@<기기 id 앞 8자>`). kit `game.*` 은 그대로(명령 꼴이 같다) — 라이브러리로 붙을 때는 `relayLink(url, headers, key)`
 - P2-D — `logs(since)` · `events(since)` · `sdkLog(on)`(꼴은 control_cli `src/game.ts` 의 `GameLogs` · `GameEvents`). 게임 증적 `game-errors.txt` 는 `e.time` 대신 `e.occurredAt ?? e.time` 으로 옮긴다(SDK 0.7.0 이 둘 다 준다 — `time` 은 나중에 뗀다). 같은 자리에 `game-logs.txt`(`logs(since)` — Warning 까지, 케이스 실패 때 앞뒤 사정) · 알림 줄을 남기는 안. 증적 머리의 「들고 있는 수(200)」는 logs 면 500
@@ -156,9 +158,9 @@
 - [x] `conform` 초록(CI · 실기기) · README 지원 표 — CI Windows 60/0/1 · Godot 4.5.2 · 4.7.2 51/0/10 · sample 빌드 11개 · 이 맥 macOS 앱(CI 빌드 6000.0 · 옛 Input) 56/0/5. README 는 명령 표 셋(CLI · MCP · SDK 정본)
 
 ## L2. 값 변경 감시
-- [ ] 설계 · 구현 계획(`l2-plan.md`). 등록한 경로를 매 프레임 읽고 바뀌면 한 줄씩 남긴다(`logs` · `events` 형태)
-- [ ] Unity · Godot SDK · CLI · `protocol/commands.json`
-- [ ] `conform` 초록(CI · 실기기) · README 지원 표
+- [x] 설계 · 구현 계획([l2-plan.md](l2-plan.md)). `watch` 로 등록한 칸(`get` · `static-get` 주소)을 매 프레임 읽고 바뀌면 `before → value` 한 줄씩 남긴다(`logs` 형태 · 명령 `changes`)
+- [x] Unity · Godot SDK · CLI · `protocol/commands.json`(드라이버는 `npm run drivers`) — Unity SDK 0.16.0 · Godot SDK 0.4.0 · CLI 0.21.0
+- [x] `conform` 초록(CI · 실기기) · README 지원 표 — CI Windows 61/0/1 · Godot 4.5.2 · 4.7.2 52/0/10 · sample 빌드 11개 · 이 맥 macOS 앱(6000.3 직접 빌드 · Input System) 61/0/1. README 는 명령 표 셋(CLI · MCP · SDK 정본)
 
 ## L3. 딕셔너리 키 읽기
 - [ ] 설계 · 구현 계획(`l3-plan.md`). `stats["STR"]`(목록 `[i]` 는 0.18.0 에 있음)
@@ -177,4 +179,4 @@
 
 ## 남은 일
 번호 없는 머리라 다음 단계로 고르지 않는다.
-- [ ] 이 맥에서 Unity 6000.3.10f1 로 직접 구운 샘플(옛 Input)이 옛 Input 탐침 줄 8개(TouchText · InputText)에서 실패한다. main SDK 0.14.0 으로 구워도 같고, CI 가 구운 6000.0 빌드는 통과한다. 굽는 법(console checklist "이 맥에서 굽는 법")의 차이를 찾는다 (PR #58 남은 것)
+- [ ] 이 맥에서 Unity 6000.3.10f1 로 직접 구운 샘플(옛 Input)이 옛 Input 탐침 줄 8개(TouchText · InputText)에서 실패한다. main SDK 0.14.0 으로 구워도 같고, CI 가 구운 6000.0 빌드는 통과한다. 굽는 법(console checklist "이 맥에서 굽는 법")의 차이를 찾는다 (PR #58 남은 것). L2 때 같은 6000.3.10f1 로 Input System(`-activeInputHandler 1` · inputsystem 1.18.0)으로 구운 샘플은 이 8줄까지 61/0/1 통과했다. 옛 Input 빌드에서만 생긴다
