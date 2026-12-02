@@ -12,7 +12,7 @@ namespace ControlCli
         public static bool On;
 
         // 알림 읽기와 sdk-log 자신은 안 적는다 — 읽을 때마다 로그가 한 줄씩 늘지 않게.
-        private static readonly HashSet<string> Quiet = new HashSet<string> { "logs", "events", "errors", "sdk-log" };
+        private static readonly HashSet<string> Quiet = new HashSet<string> { "logs", "events", "errors", "sdk-log", "texts" };
 
         [Serializable]
         private sealed class ReplyHead
