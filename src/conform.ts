@@ -500,6 +500,31 @@ const stepsFor = (s: Sample): Step[] => [
     },
   },
   {
+    cmds: ['watch', 'changes', 'static-set', 'set'],
+    label: `L2 값 감시 — watch ${s.probe}.Note · StatusText ${s.text}, 번갈아 두 번씩 'watch-<n>-<k>' 로 바꾸면 changes 에 바꾼 차례대로 before → value`,
+    run: async (g) => {
+      const from = (await g.changes()).last;
+      const note = `${s.probe}.Note`;
+      const last = { note: await g.watchStatic(note), status: await g.watch('StatusText', s.text) };
+      const n = Date.now();
+      const want: Record<string, unknown>[] = [];
+      const got = async () =>
+        (await g.changes(from)).changes.filter((c) => String(c.value).startsWith(`watch-${n}-`)).map(({ target, prop, value, before }) => ({ target, prop, value, before }));
+      const change = async (key: 'note' | 'status', v: string) => {
+        await (key === 'note' ? g.setStatic(note, v) : g.set('StatusText', s.text, v));
+        want.push({ ...(key === 'status' ? { target: 'StatusText' } : {}), prop: key === 'note' ? note : s.text, value: v, before: last[key] });
+        last[key] = v;
+        // 한 프레임에 두 번 바뀌면 마지막 값만 보인다 — 바꿀 때마다 그 줄이 올 때까지 기다린다.
+        await poll(`값 변경 ${want.length}줄`, got, (x) => x.length >= want.length);
+      };
+      for (const k of [1, 2]) {
+        await change('note', `watch-${n}-${k}`);
+        await change('status', `watch-${n}-${k}`);
+      }
+      same('값 변경', await got(), want);
+    },
+  },
+  {
     cmds: ['text-set', 'find', 'get'],
     label: `B text-set ${s.textSet.join(' · ')} · 입력칸은 type 으로`,
     run: async (g) => {

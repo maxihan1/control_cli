@@ -100,10 +100,10 @@ export interface LayoutProblem {
   rect?: number[];
 }
 
-/** 번호 뒤만 가져가는 답의 공통 칸 — errors · logs · events · texts */
+/** 번호 뒤만 가져가는 답의 공통 칸 — errors · logs · events · texts · changes */
 interface Tail {
   last: number;
-  /** 들고 있는 수(errors 200 · logs 500 · events 200 · texts 500)를 넘겨 밀려난 수 */
+  /** 들고 있는 수(errors 200 · logs 500 · events 200 · texts 500 · changes 500)를 넘겨 밀려난 수 */
   dropped?: number;
   /** 게임이 다시 켜져 번호가 1 부터 다시 셌다 */
   restarted?: boolean;
@@ -148,6 +148,20 @@ export interface GameText {
 
 export interface GameTexts extends Tail {
   texts: GameText[];
+}
+
+/** watch 한 칸이 바뀐 프레임의 한 줄 — target 은 watch 에 준 주소 그대로(static 은 없다), value · before 는 get 과 같은 값 */
+export interface GameChange {
+  seq: number;
+  occurredAt: string;
+  target?: string;
+  prop: string;
+  value: unknown;
+  before: unknown;
+}
+
+export interface GameChanges extends Tail {
+  changes: GameChange[];
 }
 
 /** 열린 장면 — loads · unloads 는 게임이 켜진 뒤 장면이 열리고 닫힌 수(같은 장면을 다시 열어도 는다) */
@@ -408,6 +422,21 @@ export class Game {
   /** 화면 글자 기록 — 처음 부른 때부터 SDK 가 매 프레임 훑어 새로 뜨거나 바뀐 글자를 남긴다. errors 와 같이 last 뒤만 */
   async texts(since = 0): Promise<GameTexts> {
     return (await this.call({ cmd: 'texts', since })) as unknown as GameTexts;
+  }
+
+  /** 값 변경 감시 등록 — SDK 가 이 칸을 매 프레임 읽어 바뀔 때마다 changes 에 남긴다. 지금 값을 준다(get 과 같다) */
+  async watch(target: string, prop: string): Promise<unknown> {
+    return (await this.call({ cmd: 'watch', target, prop })).value;
+  }
+
+  /** static 칸 감시 등록 — 주소는 getStatic 과 같다 */
+  async watchStatic(prop: string): Promise<unknown> {
+    return (await this.call({ cmd: 'watch', prop })).value;
+  }
+
+  /** 값 변경 기록 — watch 한 칸이 바뀐 프레임마다 before → value 한 줄. errors 와 같이 last 뒤만 */
+  async changes(since = 0): Promise<GameChanges> {
+    return (await this.call({ cmd: 'changes', since })) as unknown as GameChanges;
   }
 
   /** 켜면 SDK 가 받은 명령마다 게임 로그에 한 줄(입력 글자 · 값은 ***) */

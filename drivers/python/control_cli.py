@@ -462,6 +462,21 @@ class Game:
         """
         return self.send('texts', {'since': since})
 
+    def watch(self, prop, *, target=None):
+        """값 변경 감시 등록 — 이 칸을 매 프레임 읽어 바뀔 때마다 changes 에 남긴다. 답은 get · static-get 과 같은 지금 값. 같은 칸을 다시 보내면 값만 준다. 게임을 다시 켜면 풀린다
+
+        prop: 컴포넌트.칸[.칸…](get 과 같다) · target 이 없으면 타입.칸[.칸…]
+        target: 오브젝트 주소 — 없으면 prop 이 static 주소(static-get 과 같다)
+        """
+        return self.send('watch', {'prop': prop, 'target': target})
+
+    def changes(self, *, since=None):
+        """값 변경 기록(최근 500개) — watch 한 칸이 바뀐 프레임마다 한 줄(before → value). 읽히지 않는 동안은 적지 않는다
+
+        since: 받아 둔 last — 그 번호 뒤만
+        """
+        return self.send('changes', {'since': since})
+
     # ── 생성 끝 ──
 
 

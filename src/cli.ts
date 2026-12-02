@@ -92,6 +92,8 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   layout [ref|주소]                                안전 영역 밖 · 겹침
   errors [번호] · logs [번호] · events [번호]       게임 예외 · 로그 전부 · 알림(장면 열림 · 닫힘 · 일시정지) — 이 번호 뒤만
   texts [번호]                                     화면 글자 기록 — 처음 부른 때부터 새로 뜨거나 바뀐 글자 · 경로, 이 번호 뒤만
+  watch <ref|주소> <컴포넌트.칸> · watch <타입.칸>   값 변경 감시 등록 — SDK 가 매 프레임 읽어 바뀔 때마다 changes 에 남긴다(타입.칸 하나면 static)
+  changes [번호]                                   값 변경 기록 — watch 한 칸의 before → value, 이 번호 뒤만
   sdk-log on|off                                   SDK 가 받은 명령마다 게임 로그에 한 줄(입력 글자 · 값은 ***)
   key <키[+키…]> [--duration <초>] [--power <-1~1>]   키(KeyCode 이름 — Escape · Space · Return · I · Alpha1 · Mouse0). Escape 는 폰 뒤로 키와 같다
   tap <x> <y> [--count <n>] [--interval <초>]      좌표 누르기(살펴볼 때만 — Ran 줄 없음)
@@ -615,13 +617,20 @@ export async function run(argv: string[], o: Options): Promise<string> {
       const problems = r.problems.map((p) => (p.kind === 'outside' ? `- 안전 영역 밖: ${p.path}` : `- 겹침: ${p.path} ↔ ${p.otherPath}`));
       return [ran('layout', ...(a === undefined ? [] : [quote(a)])), `- 검사 ${r.checked}개 · 문제 ${r.problems.length}개`, ...problems].join('\n');
     }
+    case 'watch': {
+      if (args[0] === undefined) throw new Error('watch <ref|주소> <컴포넌트.칸> · watch <타입.칸> 꼴이어야 합니다');
+      if (args[1] === undefined) return `${ran('watchStatic', quote(args[0]))}\n${value(await game.watchStatic(args[0]))}`;
+      const a = target(args[0]);
+      return `${ran('watch', quote(a), quote(args[1]))}\n${value(await game.watch(a, args[1]))}`;
+    }
     case 'errors':
     case 'logs':
     case 'events':
-    case 'texts': {
+    case 'texts':
+    case 'changes': {
       if (args[0] !== undefined && !/^\d+$/.test(args[0])) throw new Error(`${name} [이 번호 뒤부터] 꼴이어야 합니다`);
       const since = Number(args[0] ?? 0);
-      return JSON.stringify(await (name === 'errors' ? game.errors(since) : name === 'logs' ? game.logs(since) : name === 'events' ? game.events(since) : game.texts(since)));
+      return JSON.stringify(await (name === 'errors' ? game.errors(since) : name === 'logs' ? game.logs(since) : name === 'events' ? game.events(since) : name === 'texts' ? game.texts(since) : game.changes(since)));
     }
     case 'sdk-log': {
       if (args[0] !== 'on' && args[0] !== 'off') throw new Error('sdk-log on|off 꼴이어야 합니다');
