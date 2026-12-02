@@ -3,7 +3,7 @@ extends Node
 
 const PORT := 13100
 # sdk/godot/addons/control_cli/plugin.cfg 의 version 과 같다(src/protocol.test.ts 가 본다).
-const SDK_VERSION := "0.6.0"
+const SDK_VERSION := "0.7.0"
 # protocol/commands.json 의 명령 이름과 같은 차례(src/protocol.test.ts 가 본다) — 명령 뒤는 기능(rect · nested · keys).
 const CAPS := [
 	"ping", "tree", "find", "click", "drag", "type", "get", "tap", "key", "screenshot", "errors", "layout",
@@ -11,7 +11,7 @@ const CAPS := [
 	"timescale-get", "timescale-set", "scenes", "scene-load", "scene-unload",
 	"find-all", "find-at", "components", "members", "text-set",
 	"touch-down", "touch-move", "touch-up", "swipe", "long-press", "mouse-move", "scroll", "key-down", "key-up", "tilt", "pointer", "input-reset",
-	"logs", "events", "sdk-log", "texts", "watch", "changes",
+	"logs", "events", "sdk-log", "texts", "watch", "changes", "search",
 	"rect", "nested", "keys",
 ]
 const RETRY_MS := 2000
@@ -21,6 +21,7 @@ const Props := preload("props.gd")
 const FakeInput := preload("fake_input.gd")
 const GameState := preload("game_state.gd")
 const GameLogger := preload("game_logger.gd")
+const Search := preload("search.gd")
 
 var _server: TCPServer
 # 연 포트 — 실행 인자 --control-cli-port=<n> 이 없으면 PORT.
@@ -311,6 +312,8 @@ func _handle(c: Dictionary):
 			return Props.get_static(str(c.get("prop", "")))
 		"watch":
 			return GameState.watch(target, str(c.get("prop", "")))
+		"search":
+			return Search.run(str(c.get("value", "")), c.get("next", false) == true)
 		"static-set":
 			return Props.set_static(str(c.get("prop", "")), str(c.get("value", "")))
 		"pref-get":
