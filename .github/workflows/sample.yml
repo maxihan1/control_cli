@@ -173,7 +173,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       # runner 화면은 1024×768 이다 — 샘플 창(540×1200)이 그만큼 잘리면 UI Toolkit 패널이 uGUI 칸을 덮어 find-at · swipe · scroll 줄이 실패한다. 1920×1080 이 이 runner 가 받는 가장 큰 값이다.
       - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: open --pc --app → pad xbox → conform
+      # 첫째를 켠 채로 같은 빌드를 --port 13102 로 하나 더 띄워 conform 한다(L4 한 PC 에 클라이언트 둘). 첫째는 끝까지 답해야 한다.
+      - name: open --pc --app → pad xbox → conform → 둘째 클라이언트 conform
         run: |
           node dist/main.js open --pc --app build\control-cli-sample.exe
           $pad = node dist/main.js pad xbox
@@ -181,6 +182,12 @@ jobs:
           node dist/main.js pad off
           node dist/main.js conform
           $code = $LASTEXITCODE
+          node dist/main.js -s two open --pc --app build\control-cli-sample.exe --port 13102
+          node dist/main.js -s two conform
+          if ($code -eq 0) { $code = $LASTEXITCODE }
+          node dist/main.js ping
+          if ($code -eq 0) { $code = $LASTEXITCODE }
+          node dist/main.js -s two close
           node dist/main.js close
           if (-not ($pad -match 'XInputControllerWindows')) { Write-Error 'pad xbox 가 XInputControllerWindows 가 아닙니다' }
           exit $code

@@ -45,15 +45,22 @@ jobs:
           xvfb-run -a -s '-screen 0 1280x1024x24' ~/godot/godot --path sample-godot --rendering-driver opengl3 --audio-driver Dummy > godot.log 2>&1 &
           node dist/main.js open --pc
           node dist/main.js conform | tee conform.txt
+          # 첫째를 켠 채로 --control-cli-port=13102 로 하나 더 띄워 conform 한다(L4 한 PC 에 클라이언트 둘). 첫째는 끝까지 답해야 한다.
+          xvfb-run -a -s '-screen 0 1280x1024x24' ~/godot/godot --path sample-godot --rendering-driver opengl3 --audio-driver Dummy --control-cli-port=13102 > godot2.log 2>&1 &
+          node dist/main.js -s two open --pc --port 13102
+          node dist/main.js -s two conform | tee conform2.txt
+          node dist/main.js ping
       - if: always()
-        run: cat godot.log || true
+        run: cat godot.log godot2.log || true
       - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: godot-conform-${{ matrix.godot }}
           path: |
             conform.txt
+            conform2.txt
             godot.log
+            godot2.log
             import.log
           retention-days: 14
 
