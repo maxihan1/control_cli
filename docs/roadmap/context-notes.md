@@ -334,3 +334,11 @@
 - Unity 는 트리 전체(`Tree.ChildrenOf`)를 매 프레임 내려가지 않고 `FindObjectsOfType<Text>` · `<TMP_Text>` 로 찾는다. 트리를 내려가면 노드마다 List 를 만들어 매 프레임 GC 쓰레기가 수백 KB 생긴다. UI Toolkit 만 문서 트리를 내려간다(컨트롤 속 비밀번호 글자를 안 보려고)
 - 경로는 적을 때만 센다(`Tree.PathOf` · `Nodes.path_of`). 트리를 처음부터 찾아 내려가 비싸지만 바뀐 글자에만 든다
 - Unity 는 `LateUpdate` 에서 훑는다. 게임이 `Update` 에서 바꾼 글자를 그 프레임에 본다. Godot 은 SDK autoload `_process` 가 장면 노드보다 먼저 돌아 한 프레임 늦게 보지만 놓치지는 않는다
+
+## 2026-12-02 — L1 확인
+
+- 이 맥 — CI 가 구운 macOS 샘플(sample run 46793957195 · Unity 6000.0.84f1 · 옛 Input · SDK 0.15.0) conform "통과 56 · 실패 0 · 미실행 5"(미실행은 패드 넷 · 일시정지). L1 줄 통과
+- 이 맥에서 Unity 6000.3.10f1 로 직접 구운 샘플(옛 Input)은 L1 줄은 통과하지만 옛 Input 탐침 줄 8개(TouchText · InputText)가 실패했다. main SDK 0.14.0 으로 같은 방법으로 구워도 같은 8개가 실패해서 이번 변경과 관계없다. 체크리스트 "남은 일"로 옮겼다
+- 장면을 바꾸면 새로 뜬 글자가 모두 기록된다(Second 를 열자 21개 · `/SecondDocument/SecondPanel/SecondScroll/Label[0]` 같은 UI Toolkit 경로). 첫 `texts` 의 `last` 는 0
+- Godot CI 4.5.2 · 4.7.2 conform "통과 51 · 실패 0 · 미실행 10"(nested 때 50 에서 L1 줄 하나가 늘었다)
+- CI — sample 빌드 11개(Android · iOS · WebGL · Linux · macOS · Windows) 통과, `conform-windows` "통과 60 · 실패 0 · 미실행 1"(미실행은 PC 일시정지), sdk-compile 3판 · cli(ubuntu · windows) · drivers 통과
