@@ -268,7 +268,7 @@ test('conform — 표준 화면이면 PC 는 일시정지 줄만 미실행, 다�
   const bad = await fakeTcp(new FakeGame([node('Boot')]));
   try {
     await cli('-s=cf', 'open', '--pc', '--port', String(ok.port));
-    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 62 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 63 · 실패 0 · 미실행 1$/);
     await cli('-s=cf', 'close');
     await cli('-s=cf2', 'open', '--pc', '--port', String(bad.port));
     await assert.rejects(cli('-s=cf2', 'conform', '--port', String(bad.port)), /통과 \d+ · 실패 [1-9]/);
@@ -359,19 +359,40 @@ test('hold 는 번호를 줘도 · 빈 폰을 골라도 exclusive 를 싣고, �
   }
 });
 
-test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 63줄 통과', async () => {
+test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 64줄 통과', async () => {
   const f = await fakeFarm(standardScreen());
   const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
   const fc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_APP: 'http://builds/qa.apk' }, dir: own });
   try {
     await fc('hold');
     await fc('-s=fc', 'open');
-    assert.match(await fc('-s=fc', 'conform'), /통과 63 · 실패 0 · 미실행 0$/);
+    assert.match(await fc('-s=fc', 'conform'), /통과 64 · 실패 0 · 미실행 0$/);
     assert.ok(f.seen.includes('POST /wd/hub/session/S1/execute/sync'));
     await fc('-s=fc', 'close');
     await fc('release');
   } finally {
     f.server.close();
+  }
+});
+
+test('search — 값이 같은 게임 스크립트 칸 · static 칸의 get 주소, --next 는 앞 후보만 다시 읽어 좁힌다', async () => {
+  const pc = await fakeTcp(standardScreen());
+  const sr = (...argv: string[]) => cli('-s=sr', ...argv, '--port', String(pc.port));
+  try {
+    await sr('open', '--pc');
+    await assert.rejects(sr('search', '7', '--next'), /먼저 next 없이 search 로 처음 검색합니다/);
+    await sr('static-set', 'Sample.TouchProbe.Note', '507');
+    // Text.text 처럼 엔진 컴포넌트 칸은 보지 않는다.
+    await sr('set', 'StatusText', 'Text.text', '507');
+    assert.equal(
+      await sr('search', '507'),
+      "Ran: await game.search('507')\n- 후보 2개\n- /SampleCanvas TouchProbe.Gold = 507\n- Sample.TouchProbe.Note = \"507\"",
+    );
+    await sr('set', 'SampleCanvas', 'TouchProbe.Gold', '514');
+    assert.equal(await sr('search', '514', '--next'), "Ran: await game.search('514', { next: true })\n- 후보 1개\n- /SampleCanvas TouchProbe.Gold = 514");
+    await sr('close');
+  } finally {
+    pc.server.close();
   }
 });
 
@@ -638,7 +659,7 @@ test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고
   let ws = await fakeRelayGame(game, url);
   try {
     assert.match(await cli('-s=relay', 'open', '--relay', url), /^세션 relay 열림 — com\.fake\.game 1\.0 \(relay · macOS · FakeBook\) · fake 0 · SDK 0\.3\.0/m);
-    assert.match(await cli('-s=relay', 'conform'), /\n통과 62 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=relay', 'conform'), /\n통과 63 · 실패 0 · 미실행 1$/);
     ws.close();
     // relay 가 끊김을 알기 전이면 502(끊겼습니다), 안 뒤면 404(붙어 있지 않습니다)
     await assert.rejects(cli('-s=relay', 'snapshot'), /relay 에 붙어 있지 않습니다|relay 와 끊겼습니다/);

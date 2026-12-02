@@ -36,6 +36,9 @@ namespace Sample
         public Dictionary<Stat, int> Stats = new Dictionary<Stat, int> { { Stat.STR, 10 }, { Stat.DEX, 7 } };
         public Dictionary<int, string> Items = new Dictionary<int, string> { { 1001, "sword" } };
 
+        // conform L5 값 검색 줄 — set 으로 드문 수를 넣고 search 로 이 칸을 찾는다(Godot 샘플과 같은 이름).
+        public int Gold = 507;
+
         // ScriptableObject 는 생성자에서 못 만든다 — AddComponent 가 바로 부르는 Awake 에서.
         private void Awake() => Data = ScriptableObject.CreateInstance<ProbeData>();
 

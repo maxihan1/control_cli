@@ -500,6 +500,14 @@ public class ControlCli {
 
     public Map<String, Object> changes() { return changes(Map.of()); }
 
+    /** 값 검색 — 게임 스크립트 칸(Unity 는 static 칸도) 중 값이 같은 것을 후보로 든다. next 면 후보만 다시 읽어 좁힌다. 답 found(앞 100개)의 target · prop 은 get · watch 주소(static 은 target 이 없다), count 는 전체 수, 10000개에서 멈추면 capped
+     * @param value 찾을 값 — 숫자 글자면 숫자 칸, 아니면 글자 칸(Unity 는 열거 이름도)
+     * @param options 고를 칸 — next: 처음 검색의 후보만 다시 읽어 지금 값이 value 인 것만 남긴다
+     */
+    public Map<String, Object> search(String value, Map<String, ?> options) { return send("search", fields(only(options, "next"), "value", value)); }
+
+    public Map<String, Object> search(String value) { return search(value, Map.of()); }
+
     /** 명령 JSON 하나를 이 드라이버 메서드로 보낸다 — conform --driver 의 다리 */
     public Map<String, Object> dispatch(String cmd, Map<String, Object> a) {
         return switch (cmd) {
@@ -553,6 +561,7 @@ public class ControlCli {
             case "texts" -> texts(without(a));
             case "watch" -> watch(str(a, "prop"), without(a, "prop"));
             case "changes" -> changes(without(a));
+            case "search" -> search(str(a, "value"), without(a, "value"));
             default -> throw new GameException("모르는 명령입니다: " + cmd);
         };
     }

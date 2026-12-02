@@ -477,6 +477,14 @@ class Game:
         """
         return self.send('changes', {'since': since})
 
+    def search(self, value, *, next=None):
+        """값 검색 — 게임 스크립트 칸(Unity 는 static 칸도) 중 값이 같은 것을 후보로 든다. next 면 후보만 다시 읽어 좁힌다. 답 found(앞 100개)의 target · prop 은 get · watch 주소(static 은 target 이 없다), count 는 전체 수, 10000개에서 멈추면 capped
+
+        value: 찾을 값 — 숫자 글자면 숫자 칸, 아니면 글자 칸(Unity 는 열거 이름도)
+        next: 처음 검색의 후보만 다시 읽어 지금 값이 value 인 것만 남긴다
+        """
+        return self.send('search', {'value': value, 'next': next})
+
     # ── 생성 끝 ──
 
 

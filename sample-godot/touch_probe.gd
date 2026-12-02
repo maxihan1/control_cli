@@ -39,6 +39,9 @@ var Data := ProbeData.new()
 var Stats := {"STR": 10, "DEX": 7}
 var Items := {1001: "sword"}
 
+# conform L5 값 검색 줄 — set 으로 드문 수를 넣고 search 로 이 칸을 찾는다(Unity TouchProbe 와 같은 이름).
+var Gold := 507
+
 func _input(event) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_I:
 		Output.text = "key I"

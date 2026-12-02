@@ -480,6 +480,23 @@ const stepsFor = (s: Sample): Step[] => [
     },
   },
   {
+    cmds: ['search', 'set', 'get'],
+    label: 'L5 값 검색 — set TouchProbe.Gold <n> → search n 에 /SampleCanvas TouchProbe.Gold, n+1 로 바꾸면 search n+1 next 가 그 칸 하나 → get 이 n+1',
+    // 9자리 수 — 다른 칸과 겹치지 않는다. 판마다 바뀌어 앞 판의 후보가 남지 않는다.
+    run: async (g) => {
+      const n = 100_000_000 + (Date.now() % 800_000_000);
+      const gold = { target: '/SampleCanvas', prop: 'TouchProbe.Gold' };
+      await g.set('SampleCanvas', gold.prop, String(n));
+      const first = await g.search(n);
+      if (!first.found.some((f) => f.target === gold.target && f.prop === gold.prop))
+        throw new Error(`search ${n} 에 ${gold.target} ${gold.prop} 가 없습니다 (받은 것 ${JSON.stringify(first)})`);
+      await g.set('SampleCanvas', gold.prop, String(n + 1));
+      const next = await g.search(n + 1, { next: true });
+      same('search next', next.found, [{ ...gold, value: n + 1 }]);
+      same('찾은 주소 get', await g.get(next.found[0].target!, next.found[0].prop), n + 1);
+    },
+  },
+  {
     ui: 'uitk',
     cmds: ['get'],
     label: 'B UI Toolkit get UitkLoginButton text · UitkPanel layout.height · wait-prop',

@@ -160,6 +160,8 @@ export class FakeGame {
   /** 값 감시 — SDK 는 매 프레임 다시 읽지만 가짜는 명령을 받을 때마다 */
   watches: { target?: string; prop: string; value: unknown }[] = [];
   changes: Record<string, unknown>[] = [];
+  /** search 후보 — 처음 검색 전이면 없다 */
+  searched?: { target?: string; prop: string; value: unknown }[];
   /** sdk-log 켬 — 받은 명령마다 SDK 와 같은 한 줄을 logs 에 */
   sdkLog = false;
   private pending?: { left: number; open: () => void };
@@ -406,6 +408,34 @@ export class FakeGame {
         const r = this.readWatch(w);
         if (r.ok && !this.watches.some((x) => x.target === w.target && x.prop === w.prop)) this.watches.push({ ...w, value: r.value });
         return r;
+      }
+      case 'search': {
+        // SDK 처럼 게임 스크립트 칸(UnityEngine. 밖 컴포넌트)과 static 칸만 — 숫자 글자는 숫자 칸, 아니면 글자 칸
+        const want = String(c.value ?? '');
+        if (want === '') return { ok: false, error: 'search 에 value 가 필요합니다' };
+        const same = (v: unknown) => (typeof v === 'number' ? want.trim() !== '' && Number(want) === v : v === want);
+        if (c.next === true) {
+          if (!this.searched) return { ok: false, error: '먼저 next 없이 search 로 처음 검색합니다' };
+          this.searched = this.searched.flatMap((h) => {
+            const r = this.readWatch(h);
+            return r.ok && same(r.value) ? [{ ...h, value: r.value }] : [];
+          });
+        } else {
+          const v = this.view(false);
+          const hits: NonNullable<FakeGame["searched"]> = [];
+          const walk = (level: FakeNode[], trail: FakeNode[]) => {
+            for (const n of level) {
+              const t = [...trail, n];
+              const scripts = new Set((n.components ?? []).filter((x) => !x.startsWith('UnityEngine.')).map(short));
+              for (const [k, x] of Object.entries(n.props ?? {})) if (scripts.has(k.split('.')[0]) && same(x)) hits.push({ target: pathOf(t, v), prop: k, value: x });
+              walk(v.children(n), t);
+            }
+          };
+          walk(v.roots, []);
+          for (const [k, x] of Object.entries(this.statics)) if (same(x)) hits.push({ prop: k, value: x });
+          this.searched = hits;
+        }
+        return { ok: true, count: this.searched.length, found: this.searched.slice(0, 100) };
       }
       case 'logs':
       case 'events':
@@ -702,6 +732,8 @@ export function standardScreen(idAccept = keyFilter(8)): FakeGame {
         pointerText.text = `last ${last} · held ${held}`;
       },
     });
+    // conform L5 값 검색 줄 — set 으로 바꾸고 search 로 찾는 칸
+    let gold = 507;
     let scrolled = 1;
     const scrollList = node('ScrollList', {
       at: [810, 700],
@@ -749,7 +781,11 @@ export function standardScreen(idAccept = keyFilter(8)): FakeGame {
             'TouchProbe.Stats["STR"]': 10,
             'TouchProbe.Stats.Count': 2,
             'TouchProbe.Items[1001]': 'sword',
+            get 'TouchProbe.Gold'() {
+              return gold;
+            },
           },
+          set: (p, v) => (p === 'TouchProbe.Gold' ? (gold = Number(v)) : undefined),
           components: ['UnityEngine.RectTransform', 'UnityEngine.Canvas', 'UnityEngine.UI.CanvasScaler', 'UnityEngine.UI.GraphicRaycaster', 'Sample.TouchProbe'],
           members: {
             TouchProbe: {

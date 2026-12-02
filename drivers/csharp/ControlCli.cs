@@ -373,6 +373,11 @@ public class Game
     /// <param name="since">받아 둔 last — 그 번호 뒤만</param>
     public JsonObject Changes(double? since = null) => Send("changes", new() { ["since"] = since });
 
+    /// <summary>값 검색 — 게임 스크립트 칸(Unity 는 static 칸도) 중 값이 같은 것을 후보로 든다. next 면 후보만 다시 읽어 좁힌다. 답 found(앞 100개)의 target · prop 은 get · watch 주소(static 은 target 이 없다), count 는 전체 수, 10000개에서 멈추면 capped</summary>
+    /// <param name="value">찾을 값 — 숫자 글자면 숫자 칸, 아니면 글자 칸(Unity 는 열거 이름도)</param>
+    /// <param name="next">처음 검색의 후보만 다시 읽어 지금 값이 value 인 것만 남긴다</param>
+    public JsonObject Search(string value, bool? next = null) => Send("search", new() { ["value"] = value, ["next"] = next });
+
     /// <summary>명령 JSON 하나를 이 드라이버 메서드로 보낸다 — conform --driver 의 다리</summary>
     public JsonObject Dispatch(string cmd, JsonObject a) => cmd switch
     {
@@ -426,6 +431,7 @@ public class Game
         "texts" => Texts(since: N(a, "since")),
         "watch" => Watch(S(a, "prop")!, target: S(a, "target")),
         "changes" => Changes(since: N(a, "since")),
+        "search" => Search(S(a, "value")!, next: B(a, "next")),
         _ => throw new GameException($"모르는 명령입니다: {cmd}"),
     };
     // ── 생성 끝 ──
