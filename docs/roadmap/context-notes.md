@@ -401,3 +401,11 @@
 - Unity 는 게임 타입의 static 필드도 본다. 서버 값을 일반 C# 싱글턴에 두는 게임이 많다. static 필드를 읽으면 아직 안 돈 static 생성자가 돈다(ponytail 주석). Godot 는 class_name 스크립트 static 변수를 안 본다. autoload 는 노드라 훑는다
 - 4단 · 원소 100개 · 후보 10000개에서 멈춘다. 처음 검색은 `1` 같은 흔한 값이면 수만 개가 될 수 있어 `capped` 로 알리고 더 드문 값을 쓰게 한다
 - conform 은 샘플에 정수 칸 `Gold` 를 더해 시각으로 만든 9자리 수를 넣고 찾는다. 다른 칸과 겹치지 않고 판마다 바뀐다
+
+## 2026-12-02 — L5 확인
+
+- 이 맥 — CI 가 구운 macOS 샘플(sample run 46849557246 · Unity 6000.0.84f1 · 옛 Input · SDK 0.19.0) conform "통과 59 · 실패 0 · 미실행 5"(미실행은 패드 넷 · 일시정지). L5 줄 통과
+- 같은 앱 손 확인 — `search 10` 은 `/SampleCanvas TouchProbe.Stats["STR"]`(열거 키 사전) 하나, `search sword` 는 `TouchProbe.Items[1001]`, `static-set Sample.TouchProbe.Note 7123` 뒤 `search 7123` 은 static 자동 속성을 `Sample.TouchProbe.Note`(target 없음)로 찾았다. `search 1` 은 `TouchProbe.Waves[1].Counts[0]` 하나다. 찾은 주소는 `get` 으로 그대로 읽힌다
+- `search STR` 은 0개다. 사전 키는 값이 아니라 주소의 일부라 후보가 아니다
+- Godot CI 4.5.2 · 4.7.2 conform 첫째 · 둘째 모두 "통과 54 · 실패 0 · 미실행 10"(L4 때 53 에서 L5 줄 하나가 늘었다)
+- CI(sample run 46849557246) — 빌드 11개 통과, `conform-windows` 첫째 · 둘째 "통과 63 · 실패 0 · 미실행 1". cli · drivers · sdk-compile · godot 통과
