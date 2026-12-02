@@ -11,6 +11,7 @@ import { run, TIMING } from './cli.js';
 import { CONFORM } from './conform.js';
 import { button, fakeFarm, FakeGame, fakeRelayGame, fakeTcp, fakeUsbmux, node, standardScreen } from './fake-game.js';
 import { READY, SETTLE, WAIT } from './game.js';
+import { GAME_PORT } from './link.js';
 import { relay } from './relay.js';
 
 const WIN = process.platform === 'win32';
@@ -166,7 +167,8 @@ test('정리가 기다림 한도를 넘기면 다른 실행 탓이 아니라 팜
 });
 
 test('PC — 띄운 게임에 adb 없이 붙고, 스크린샷은 게임이 찍고, key 는 Ran 줄을 남기고, close 가 게임을 끈다', async () => {
-  const pc = await fakeTcp(game);
+  // Windows 의 가짜 게임은 node 라 --port 로 붙는 --control-cli-port 인자를 모르는 옵션으로 보고 꺼진다 — 기본 포트에 열고 --port 를 안 준다.
+  const pc = await fakeTcp(game, WIN ? GAME_PORT : 0);
   const port = String(pc.port);
   // 가짜 게임 — 끝에 폴더 구분 글자를 붙여 연다(셸이 붙여 주는 꼴).
   let app = join(dir, 'Game.app') + sep;
@@ -182,7 +184,7 @@ test('PC — 띄운 게임에 adb 없이 붙고, 스크린샷은 게임이 찍�
     await writeFile(join(macos, 'game'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
   }
   try {
-    const opened = await cli('-s=pc', 'open', '--pc', '--app', app, '--port', port);
+    const opened = await cli('-s=pc', 'open', '--pc', '--app', app, ...(WIN ? [] : ['--port', port]));
     assert.match(opened, /세션 pc 열림 — com\.fake\.game 1\.0 \(PC · 프로세스 \d+\)/);
     assert.equal(await readFile(/- Screenshot: (.*\.jpg)/.exec(opened)![1], 'utf8'), 'jpg');
     assert.match(await cli('-s=pc', 'key', 'Escape', '--port', port), /Ran: await game\.key\('Escape'\)/);
