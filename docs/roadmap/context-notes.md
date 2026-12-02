@@ -366,3 +366,11 @@
 - Godot 는 String 키를 먼저 찾고 없으면 StringName 키를 찾는다. 판마다 두 키를 같게 보는지 확실하지 않아 둘 다 본다. GDScript 열거는 정수라 Unity 처럼 이름으로 바꾸지 않는다
 - 기능 이름은 `keys`. 옛 SDK 에 `["` 가 든 경로를 보내면 "원소 번호는 정수로" 라고 답해 무엇을 올릴지 모른다. CLI 가 보내기 전에 판을 알린다
 - 없는 키의 실패 글은 있는 키를 앞 20개만 붙인다. 인벤토리 사전은 수백 개라 다 붙이면 실패 글이 화면을 덮는다
+
+## 2026-12-02 — L3 확인
+
+- 이 맥 — CI 가 구운 macOS 샘플(sample run 46814719992 · Unity 6000.0.84f1 · 옛 Input · SDK 0.17.0) conform "통과 58 · 실패 0 · 미실행 5"(미실행은 패드 넷 · 일시정지). L3 줄 통과
+- 같은 앱 손 확인 — `Stats["STR"]` 10 · `Stats[1]`(열거 정수) 7 · `Stats.Count` 2 · `Items[1001]` "sword" · `watch … Stats["DEX"]` 7. `Items["abc"]` 는 "Int32 로 바꿀 수 없습니다", `Waves["x"]` 는 "사전이 아니라(List<Wave>)", `Stats[STR]` 은 따옴표로 쓰라는 글, `set … Stats["STR"]` 은 읽기만이라는 글. `members TouchProbe.Stats` 는 `count` 2 · `items` `["[STR, 10]","[DEX, 7]"]`
+- 열거 키 사전에 없는 이름(`Stats["LUK"]`)은 키 타입으로 바꾸다 실패해 있는 키가 안 붙었다. 바꾸기 실패에도 있는 키를 붙이게 고쳤고, 다시 구운 앱(sample run 46820155608)에서 "— 있는 키: STR · DEX" 를 확인했다
+- Godot CI 4.5.2 · 4.7.2 conform "통과 53 · 실패 0 · 미실행 10"(L2 때 52 에서 L3 줄 하나가 늘었다)
+- CI(sample run 46820155608) — 빌드 11개 통과, `conform-windows` "통과 62 · 실패 0 · 미실행 1"(미실행은 PC 일시정지). 앞 run 46814719992 에서는 6000.0 StandaloneOSX(Input System) 빌드가 game-ci CLI `GitHub API returned 403`(러너 사정)으로 떨어졌고, 고친 커밋의 새 run 에서 통과했다. cli · drivers · sdk-compile · godot 통과
