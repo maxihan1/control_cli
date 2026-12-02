@@ -342,3 +342,12 @@
 - 장면을 바꾸면 새로 뜬 글자가 모두 기록된다(Second 를 열자 21개 · `/SecondDocument/SecondPanel/SecondScroll/Label[0]` 같은 UI Toolkit 경로). 첫 `texts` 의 `last` 는 0
 - Godot CI 4.5.2 · 4.7.2 conform "통과 51 · 실패 0 · 미실행 10"(nested 때 50 에서 L1 줄 하나가 늘었다)
 - CI — sample 빌드 11개(Android · iOS · WebGL · Linux · macOS · Windows) 통과, `conform-windows` "통과 60 · 실패 0 · 미실행 1"(미실행은 PC 일시정지), sdk-compile 3판 · cli(ubuntu · windows) · drivers 통과
+
+## 2026-12-02 — L2 설계 ([l2-plan.md](l2-plan.md))
+
+- 명령은 둘이다. 등록하는 `watch` 와 기록을 받는 `changes`. 번호 뒤만 주는 명령이 모두 복수 명사(`errors` · `logs` · `events` · `texts`)라 `changes` 로 맞췄다
+- `watch` 하나가 `get` 과 `static-get` 을 함께 받는다. `target` 이 없으면 static 주소다. 리니지 라이크 값(아데나 · 경험치)은 싱글턴 매니저에 있는 일이 많아 static 감시가 꼭 있어야 한다
+- 기록 줄에 `before` 를 넣었다. 케이스가 경로마다 앞 값을 들고 있지 않아도 되고, `dropped` 로 앞 줄이 밀려나도 줄 하나로 "얼마에서 얼마로" 를 안다
+- 등록할 때 찾은 오브젝트를 들고 있다가 없어지면 주소로 다시 찾는다. 매 프레임 주소로 찾으면 트리를 내려가며 GC 쓰레기가 생긴다(L1 과 같은 이유)
+- 값은 가리지 않는다. 케이스가 직접 고른 칸이고 `get` 도 가리지 않는다
+- 값 비교는 `get` 답의 JSON 글자로 한다. Unity 는 `Props.Get` 답 `{"ok":true,"value":…}` 에서 값만 떼고, Godot 는 `JSON.stringify` 로 견준다(GDScript `==` 는 타입이 다르면 오류가 날 수 있다)
