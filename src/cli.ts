@@ -64,7 +64,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   open --app <QA APK 주소>                        잡은 폰에 깔고 켠 뒤 첫 화면을 찍는다
   open --app <빌드 zip | 게임 이름>                잡은 PC 에 zip 을 깔고(또는 깔린 게임을) 켠다 — close 가 끈다
   open --usb [--app <APK>] [--udid <serial>]      USB 폰 — app 이 있으면 내 컴퓨터 Appium 이 깔고 켠다
-  open --pc [--app <실행 파일 · .app>]            내 컴퓨터의 PC 게임 — app 이 있으면 띄우고 close 가 끈다
+  open --pc [--app <실행 파일 · .app>] [--port <n>]   내 컴퓨터의 PC 게임 — app 이 있으면 띄우고 close 가 끈다. --port 는 한 PC 의 둘째 클라이언트(13102 · 13103 …)
   open --ios [--app <서명된 .app>] [--udid <UDID>]  USB iPhone(usbmuxd) — app 이 있으면 devicectl 로 깔고 켠다(Xcode 15+ · iOS 17+)
   open --relay [주소] [--game <이름>] [--app …]   relay 에 걸어 온 게임 — 주소가 없으면 이 컴퓨터 relay(없으면 띄운다). --app 이면 깔고 켜기는 팜 · --pc · --ios 길
   relay [--port 13101] [--token <비밀값>] · relay status [주소]   게임이 거는 중계를 띄운다 · 붙은 게임을 본다
@@ -358,7 +358,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
     const started = url ? await ensureRelay(url, headers, o.dir) : '';
     const before = url && app ? await relayGames(url, headers) : undefined;
     if (via === 'pc') {
-      if (app) s.pid = launch(app);
+      if (app) s.pid = launch(app, values.port === undefined ? undefined : port);
     } else if (via === 'ios') {
       if (app) s.pid = installAndLaunch(udid!, app).pid;
     } else if (pc) {

@@ -1,6 +1,6 @@
 // launch · stop — 띄운 게임의 작업 폴더 · 상대 경로 · 끄기를 node 를 게임 삼아 본다
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
@@ -40,4 +40,18 @@ test('launch — 상대 경로로 줘도 뜨고 작업 폴더는 실행 파일 �
 
 test('launch — 없는 파일은 띄우기 전에 거절한다', () => {
   assert.throws(() => launch(join(tmpdir(), 'no-such-game.exe')), /게임 실행 파일이 없습니다: .*no-such-game\.exe/);
+});
+
+test('launch — port 를 주면 --control-cli-port=<port> 인자로 띄운다', { skip: process.platform === 'win32' && '셸 스크립트를 게임 삼는다' }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'control-cli-launch-'));
+  const app = join(dir, 'game.sh');
+  await writeFile(app, `#!/bin/sh\necho "$@" > args.txt\n`);
+  await chmod(app, 0o755);
+  launch(app, 13102);
+  let args = '';
+  for (let i = 0; i < 100 && !args; i++) {
+    args = await readFile(join(dir, 'args.txt'), 'utf8').catch(() => '');
+    if (!args) await sleep(50);
+  }
+  assert.equal(args.trim(), '--control-cli-port=13102');
 });

@@ -9,7 +9,7 @@ export const RELAY = { replyMs: 15_000, pingMs: 15_000 };
 
 /** 게임이 붙자마자 보내는 hello(ping 답 + 플랫폼 · 기종 · 기기)에 relay 가 key · 시각을 더한 것 */
 export interface GameInfo {
-  /** `<앱>@<기기 id 앞 8자>` — 게임을 다시 켜도 같다 */
+  /** `<앱>@<기기 id 앞 8자>`(13100 이 아닌 포트로 띄운 클라이언트는 뒤에 `:<포트>`) — 게임을 다시 켜도 같다 */
   key: string;
   app: string;
   version: string;
@@ -183,7 +183,7 @@ export function relay(o: { token?: string } = {}): Server {
           c.pending.get(Number(text.slice(0, sp)))?.(text.slice(sp + 1));
           return;
         }
-        let h: Partial<GameInfo> & { deviceId?: string };
+        let h: Partial<GameInfo> & { deviceId?: string; port?: number };
         try {
           if (!text.startsWith('hello ')) throw new Error('hello 아님');
           h = JSON.parse(text.slice(6)) as typeof h;
@@ -192,7 +192,8 @@ export function relay(o: { token?: string } = {}): Server {
         }
         const now = Date.now();
         const info: GameInfo = {
-          key: `${h.app ?? '?'}@${(h.deviceId ?? '').slice(0, 8)}`,
+          // 한 PC 의 클라이언트 둘은 기기 id 가 같다 — 13100 이 아닌 포트로 띄운 클라이언트는 hello 에 port 를 실어 key 를 나눈다.
+          key: `${h.app ?? '?'}@${(h.deviceId ?? '').slice(0, 8)}${h.port ? `:${h.port}` : ''}`,
           app: h.app ?? '?',
           version: h.version ?? '?',
           platform: h.platform ?? '?',
