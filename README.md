@@ -140,6 +140,14 @@ npx control-cli key I                              # Ran: await game.key('I')
 
 PC 게임의 SDK 는 이 컴퓨터의 `127.0.0.1:13100` 에 열려 adb 없이 TCP 로 바로 붙는다. 스크린샷은 게임이 프레임 끝에서 찍고, 창 훑기의 뒤로 키는 `Escape` 다. QA 빌드는 창 초점이 없어도 돈다(SDK 가 `runInBackground` · Input System `IgnoreFocus` 를 켜고 uGUI 에 초점을 다시 알린다). 다만 화면은 켜져 있어야 한다 — macOS 는 디스플레이가 꺼지면 Metal 이 프레임을 못 내보내 게임이 멈추고 명령이 「멈췄거나 일시정지」로 실패한다. `PLATFORM_APP` 은 팜 · USB 의 APK 라 PC 는 `--app` 만 본다.
 
+**한 PC 에 클라이언트 여럿** (Unity SDK 0.18.0 · Godot SDK 0.6.0). 둘째 클라이언트부터는 세션 이름과 `--port` 를 따로 준다. `open --pc --app` 이 게임을 `--control-cli-port=<n>` 실행 인자로 띄우고, SDK 는 그 포트를 연다. 13101 은 relay 기본 포트라 13102 부터 쓴다. 게임을 직접 띄울 때(바로가기 · 런처)도 같은 인자를 붙인다. 인자 없이 둘째를 띄우면 13100 을 못 열었다는 경고만 남고 첫째는 그대로다. relay 를 구운 빌드는 포트가 13100 이 아닌 클라이언트의 key 뒤에 `:<포트>` 가 붙는다.
+
+```bash
+npx control-cli -s a open --pc --app ./Build/Game.app                 # 13100
+npx control-cli -s b open --pc --app ./Build/Game.app --port 13102    # 같은 게임 둘째 클라이언트
+npx control-cli -s b click LoginButton
+```
+
 **Windows** — CLI 가 Windows 에서 그대로 돈다(Node 22 · PowerShell · cmd). 게임은 실행 파일 폴더를 작업 폴더로 띄운다(macOS · Linux 도 같다). `--usb` · `--ios` 는 Windows 에서 열기 전에 거절한다 — `--pc` · `--relay` · 디바이스 팜만 된다. 토큰은 환경값으로 준다(Keychain 은 macOS 만). GPU 없는 가상 기계(GitHub `windows-latest`)에서도 Unity 빌드가 Microsoft Basic Render Driver 로 뜬다 — 다만 화면이 게임 창보다 작으면 창이 화면 크기로 잘려 UI 가 겹친다(runner 기본 1024×768 → `Set-DisplayResolution -Width 1920 -Height 1080 -Force`).
 
 **Linux** — PC 와 같은 길이다(`open --pc --app ./Build/Game.x86_64`). 리눅스 기계가 없으면 Docker 의 `linux/amd64` 컨테이너(Xvfb · Mesa)에서 게임과 CLI 를 함께 돌린다 — SDK 가 컨테이너의 `127.0.0.1` 에만 열어 `docker -p` 로는 못 닿기 때문이다. Apple Silicon 맥의 Docker(Rosetta 흉내)에서는 **IL2CPP 빌드만** 뜬다 — Mono JIT 는 `x86-codegen.h … offset == (gint32)offset` 으로 죽는다.
@@ -183,7 +191,7 @@ npx control-cli instrument game --relay wss://relay.<도메인>
 npx control-cli open --relay wss://relay.<도메인>
 ```
 
-- 게임은 켜질 때 구운 주소의 `/game` 에 걸고 hello 한 줄(ping 답 + 플랫폼 · 기종 · 기기 이름 · 기기 id)을 보낸다. 못 붙거나 끊기면 2초마다 다시 건다. 게임 key 는 `<앱>@<기기 id 앞 8자>` 라 게임을 다시 켜도 같은 세션으로 간다
+- 게임은 켜질 때 구운 주소의 `/game` 에 걸고 hello 한 줄(ping 답 + 플랫폼 · 기종 · 기기 이름 · 기기 id)을 보낸다. 못 붙거나 끊기면 2초마다 다시 건다. 게임 key 는 `<앱>@<기기 id 앞 8자>` 라 게임을 다시 켜도 같은 세션으로 간다(한 PC 에서 13100 이 아닌 포트로 띄운 클라이언트는 뒤에 `:<포트>`)
 - `open --relay` 가 띄운 relay 는 백그라운드로 돌고(기록 `.control-cli/relay.log`) `close` 가 끄지 않는다 — 다음 `open` · 다른 세션이 쓴다. 이 컴퓨터 주소(`127.0.0.1` · `localhost`)만 띄우고, 밖 주소에 relay 가 없으면 실패한다
 - 권한 — 토큰 없이 띄운 relay 는 이 컴퓨터에서 온 명령만 받는다. `relay --token <비밀값>`(또는 `CONTROL_CLI_RELAY_TOKEN` · Keychain `control-cli-relay`)으로 띄우면 모든 명령에 `Authorization: Bearer` 를 본다 — 터널은 요청을 `127.0.0.1` 에서 온 것처럼 넘기므로 밖 공개는 늘 토큰이다. 게임 입구(`/game`)는 토큰을 받지 않는다(APK 를 풀면 구운 값이 다 보인다)
 - 시간 초과 — 게임 10초 → relay 15초 → CLI 20초. 명령 중 게임이 끊기면 「명령이 실행됐을 수도 있습니다」로 실패한다
@@ -390,7 +398,7 @@ Desktop 은 셸의 PATH 를 안 볼 수 있다 — `control-cli` · `node` 를 �
 | VISION 에 보일 용도 | — | `PLATFORM_APPIUM_PURPOSE`. `authoring`(테스트 작성) · `run`(실행)만 본문 `purpose` 로 싣고 다른 값은 뺀다 |
 | 게임 APK | `--app` | `PLATFORM_APP` |
 | 폰 | `--udid` | `PLATFORM_DEVICE_UDID` |
-| USB · PC · iOS 게임 포트 | `--port` | — (기본 13100) |
+| USB · PC · iOS 게임 포트 | `--port` (`open --pc --app` 은 게임을 이 포트로 띄운다) | — (기본 13100) |
 | PC 게임 실행 파일 · iOS 서명된 .app | `--app` (`--pc` · `--ios` 와 같이) | — |
 | relay | `open --relay [주소]` · `relay status [주소]` | — (없으면 `http://127.0.0.1:13101` — `ws://` · `wss://` 도 받는다) |
 | relay 토큰 (Bearer) | `relay --token` (relay 를 띄울 때) | `CONTROL_CLI_RELAY_TOKEN` — 없으면 macOS Keychain 의 `control-cli-relay`. 팜 `--token` 과 따로다 |

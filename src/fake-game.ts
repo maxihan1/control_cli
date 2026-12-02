@@ -857,7 +857,7 @@ export function exec(cmd: string, args: string[], env: NodeJS.ProcessEnv = {}, c
 }
 
 /** PC 게임 흉내 — SDK 처럼 127.0.0.1 포트에서 JSON 한 줄을 받아 한 줄로 답한다 */
-export async function fakeTcp(game: FakeGame): Promise<{ port: number; server: NetServer }> {
+export async function fakeTcp(game: FakeGame, port = 0): Promise<{ port: number; server: NetServer }> {
   const server = createNetServer((socket) => {
     let buf = '';
     socket.setEncoding('utf8');
@@ -869,7 +869,7 @@ export async function fakeTcp(game: FakeGame): Promise<{ port: number; server: N
       }
     });
   });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));
   return { port: (server.address() as AddressInfo).port, server };
 }
 

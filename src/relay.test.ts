@@ -103,13 +103,18 @@ test('토큰 relay 는 토큰 없는 명령을 403, 없는 게임은 404, 명령
   }
 });
 
-test('같은 게임이 다시 붙으면 새 연결로 바꾸고, ping 에 답하지 않는 연결은 뺀다', async () => {
+test('같은 게임이 다시 붙으면 새 연결로 바꾸고(포트가 다른 클라이언트는 따로), ping 에 답하지 않는 연결은 뺀다', async () => {
   const a = await fakeRelayGame(standardScreen(), url, { deviceId: 'again-01' });
   await until(async () => (await games()).some((g) => g.key === 'com.fake.game@again-01'));
   const b = await fakeRelayGame(standardScreen(), url, { deviceId: 'again-01' });
   await until(async () => a.readyState === WebSocket.CLOSED);
   assert.equal(a.readyState, WebSocket.CLOSED);
   assert.equal((await post('com.fake.game@again-01', { cmd: 'ping' })).status, 200);
+  // 같은 PC 의 둘째 클라이언트(포트 13102) — key 에 포트가 붙어 첫째를 밀어내지 않는다.
+  const second = await fakeRelayGame(standardScreen(), url, { deviceId: 'again-01', port: 13102 });
+  await until(async () => (await games()).some((g) => g.key === 'com.fake.game@again-01:13102'));
+  assert.equal(b.readyState, WebSocket.OPEN);
+  second.close();
   b.close();
 
   // hello 만 보내고 ping 에 pong 을 하지 않는 연결 — 잠든 폰. 요청과 같은 조각에 frame 을 실어 head 길도 본다.

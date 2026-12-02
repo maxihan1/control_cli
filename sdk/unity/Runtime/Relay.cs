@@ -166,7 +166,9 @@ namespace ControlCli
             var ping = ControlServer.PingReply();
             return ping.Substring(0, ping.Length - 1)
                 + ",\"platform\":" + Json.Str(PlatformName()) + ",\"model\":" + Json.Str(SystemInfo.deviceModel)
-                + ",\"device\":" + Json.Str(SystemInfo.deviceName) + ",\"deviceId\":" + Json.Str(deviceId) + "}";
+                + ",\"device\":" + Json.Str(SystemInfo.deviceName) + ",\"deviceId\":" + Json.Str(deviceId)
+                // 13100 이 아닌 포트로 띄운 클라이언트만 — relay 가 key 에 붙여 한 PC 의 클라이언트 둘을 나눈다(L4).
+                + (ControlServer.Port != ControlServer.DefaultPort ? ",\"port\":" + ControlServer.Port : "") + "}";
         }
 
         private static string PlatformName()
