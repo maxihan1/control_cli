@@ -94,6 +94,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   texts [번호]                                     화면 글자 기록 — 처음 부른 때부터 새로 뜨거나 바뀐 글자 · 경로, 이 번호 뒤만
   watch <ref|주소> <컴포넌트.칸> · watch <타입.칸>   값 변경 감시 등록 — SDK 가 매 프레임 읽어 바뀔 때마다 changes 에 남긴다(타입.칸 하나면 static)
   changes [번호]                                   값 변경 기록 — watch 한 칸의 before → value, 이 번호 뒤만
+  search <값> [--next]                             값 검색 — 값이 같은 게임 스크립트 칸의 get 주소, --next 는 앞 후보만 다시 읽어 좁힌다
   sdk-log on|off                                   SDK 가 받은 명령마다 게임 로그에 한 줄(입력 글자 · 값은 ***)
   key <키[+키…]> [--duration <초>] [--power <-1~1>]   키(KeyCode 이름 — Escape · Space · Return · I · Alpha1 · Mouse0). Escape 는 폰 뒤로 키와 같다
   tap <x> <y> [--count <n>] [--interval <초>]      좌표 누르기(살펴볼 때만 — Ran 줄 없음)
@@ -195,6 +196,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
       lang: { type: 'string' },
       listen: { type: 'string' },
       headless: { type: 'boolean' },
+      next: { type: 'boolean' },
     },
   });
   for (const [k, v] of Object.entries(values)) {
@@ -622,6 +624,16 @@ export async function run(argv: string[], o: Options): Promise<string> {
       if (args[1] === undefined) return `${ran('watchStatic', quote(args[0]))}\n${value(await game.watchStatic(args[0]))}`;
       const a = target(args[0]);
       return `${ran('watch', quote(a), quote(args[1]))}\n${value(await game.watch(a, args[1]))}`;
+    }
+    case 'search': {
+      if (args[0] === undefined) throw new Error('search <값> [--next] 꼴이어야 합니다');
+      const r = await game.search(args[0], { next: values.next === true });
+      return [
+        ran('search', quote(args[0]), ...opts(values.next ? ['next: true'] : [])),
+        `- 후보 ${r.count}개${r.capped ? '(10000개에서 멈춤 — 더 드문 값으로 다시)' : ''}`,
+        ...r.found.map((f) => `- ${f.target === undefined ? '' : `${f.target} `}${f.prop} = ${JSON.stringify(f.value)}`),
+        ...(r.count > r.found.length ? [`- … 외 ${r.count - r.found.length}개`] : []),
+      ].join('\n');
     }
     case 'errors':
     case 'logs':

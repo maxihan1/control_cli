@@ -358,6 +358,14 @@
       "name": "changes",
       "summary": "값 변경 기록(최근 500개) — watch 한 칸이 바뀐 프레임마다 한 줄(before → value). 읽히지 않는 동안은 적지 않는다",
       "args": { "since": { "type": "number", "required": false, "summary": "받아 둔 last — 그 번호 뒤만" } }
+    },
+    {
+      "name": "search",
+      "summary": "값 검색 — 게임 스크립트 칸(Unity 는 static 칸도) 중 값이 같은 것을 후보로 든다. next 면 후보만 다시 읽어 좁힌다. 답 found(앞 100개)의 target · prop 은 get · watch 주소(static 은 target 이 없다), count 는 전체 수, 10000개에서 멈추면 capped",
+      "args": {
+        "value": { "type": "string", "required": true, "summary": "찾을 값 — 숫자 글자면 숫자 칸, 아니면 글자 칸(Unity 는 열거 이름도)" },
+        "next": { "type": "boolean", "required": false, "summary": "처음 검색의 후보만 다시 읽어 지금 값이 value 인 것만 남긴다" }
+      }
     }
   ]
 }

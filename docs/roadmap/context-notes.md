@@ -390,3 +390,22 @@
 - CLI Windows 테스트의 PC 가짜 게임은 node 라 `--control-cli-port` 를 모르는 옵션으로 보고 바로 꺼진다(종료 코드 9). Windows 에서만 가짜 게임을 13100 에 열고 `--port` 를 뺐다. 인자 넘기기는 launch 테스트가 셸 스크립트로 본다
 - 첫 CI 에서 6000.0 WebGL 은 il2cpp 가 Segmentation fault 로, StandaloneOSX(Input System)는 game-ci CLI `GitHub API returned 403` 으로 떨어졌다. 둘 다 러너 사정이라 떨어진 잡만 다시 돌렸다
 - relay key 의 `:<포트>` 는 relay 테스트로만 봤다. relay 를 구운 빌드 실측은 체크리스트 "남은 일"로 옮겼다
+
+## 2026-12-02 — L5 설계 ([l5-plan.md](l5-plan.md))
+
+- 명령은 `search` 하나에 `next` 칸을 둔다. 처음 검색과 다음 검색은 같은 값 비교를 쓰고, 다음 검색은 후보만 다시 읽는 차이뿐이다
+- 다음 검색은 후보를 `get` · `static-get` 함수로 다시 읽는다. 찾은 주소가 `get` · `watch` 에 그대로 쓰이는지 매번 확인하는 셈이다
+- 값 비교는 Unity 는 `get` 답 JSON 글자로 한다(`507` 은 int 507 · float 507 · double 507.0 이 모두 같은 글자). 숫자 글자면 숫자 칸, 아니면 글자 칸(열거 이름 포함). 참거짓은 보지 않는다. true 가 수천 개라 좁힐 수 없다
+- 게임 스크립트 칸만 본다. Unity 는 엔진 · UI 어셈블리 컴포넌트(Text.text), Godot 는 엔진 칸(Label.text)을 빼서 화면 글자가 후보에 섞이지 않게 했다. 화면 글자는 L1 `texts` 가 맡는다
+- Unity 는 필드만 읽는다. 속성 getter 는 게임 코드를 돌려 부작용이 날 수 있다. 자동 속성은 숨은 필드 `<Gold>k__BackingField` 를 속성 이름으로 적어 `get` 이 속성으로 읽게 했다
+- Unity 는 게임 타입의 static 필드도 본다. 서버 값을 일반 C# 싱글턴에 두는 게임이 많다. static 필드를 읽으면 아직 안 돈 static 생성자가 돈다(ponytail 주석). Godot 는 class_name 스크립트 static 변수를 안 본다. autoload 는 노드라 훑는다
+- 4단 · 원소 100개 · 후보 10000개에서 멈춘다. 처음 검색은 `1` 같은 흔한 값이면 수만 개가 될 수 있어 `capped` 로 알리고 더 드문 값을 쓰게 한다
+- conform 은 샘플에 정수 칸 `Gold` 를 더해 시각으로 만든 9자리 수를 넣고 찾는다. 다른 칸과 겹치지 않고 판마다 바뀐다
+
+## 2026-12-02 — L5 확인
+
+- 이 맥 — CI 가 구운 macOS 샘플(sample run 46849557246 · Unity 6000.0.84f1 · 옛 Input · SDK 0.19.0) conform "통과 59 · 실패 0 · 미실행 5"(미실행은 패드 넷 · 일시정지). L5 줄 통과
+- 같은 앱 손 확인 — `search 10` 은 `/SampleCanvas TouchProbe.Stats["STR"]`(열거 키 사전) 하나, `search sword` 는 `TouchProbe.Items[1001]`, `static-set Sample.TouchProbe.Note 7123` 뒤 `search 7123` 은 static 자동 속성을 `Sample.TouchProbe.Note`(target 없음)로 찾았다. `search 1` 은 `TouchProbe.Waves[1].Counts[0]` 하나다. 찾은 주소는 `get` 으로 그대로 읽힌다
+- `search STR` 은 0개다. 사전 키는 값이 아니라 주소의 일부라 후보가 아니다
+- Godot CI 4.5.2 · 4.7.2 conform 첫째 · 둘째 모두 "통과 54 · 실패 0 · 미실행 10"(L4 때 53 에서 L5 줄 하나가 늘었다)
+- CI(sample run 46849557246) — 빌드 11개 통과, `conform-windows` 첫째 · 둘째 "통과 63 · 실패 0 · 미실행 1". cli · drivers · sdk-compile · godot 통과

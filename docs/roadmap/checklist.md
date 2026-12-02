@@ -11,7 +11,8 @@
 - **리니지 라이크 대비 L1~L5(2026-12-02 사용자 "하나씩 진행하자")**. L1 화면 글자 기록 → L2 값 변경 감시 → L3 딕셔너리 키 읽기 → L4 클라이언트마다 다른 포트 → L5 값 검색 차례로 이어 달린다. 이유 · 고칠 곳은 [plan.md](plan.md) 6절, 칸은 이 파일 맨 끝 `## L1` ~ `## L5`, 계획은 `lN-plan.md`
 - **L1 화면 글자 끝** — PR #58 · `v0.20.0`(CLI 0.20.0 · Unity SDK 0.15.0 · Godot SDK 0.3.0). `texts [번호]` 는 처음 부른 때부터 SDK 가 매 프레임 화면 글자를 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다(Unity `ScreenTexts.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`).
 - **L2 값 변경 감시 끝**. PR #59 · `v0.21.0`(CLI 0.21.0 · Unity SDK 0.16.0 · Godot SDK 0.4.0). `watch <ref|주소> <컴포넌트.칸>` · `watch <타입.칸>`(static)으로 등록하면 SDK 가 매 프레임 읽어 바뀐 프레임마다 `changes` 에 `before → value` 한 줄을 남긴다(Unity `Watches.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`). 읽기는 `get` · `static-get` 함수를 그대로 부르므로 L3 딕셔너리 키는 칸 경로(Unity `Props.Walk` · Godot `props.gd` `_walk`)만 고치면 `watch` 에도 든다
-- **L4 클라이언트마다 다른 포트 끝**. PR #61 · `v0.23.0`(CLI 0.23.0 · Unity SDK 0.18.0 · Godot SDK 0.6.0). SDK 는 실행 인자 `--control-cli-port=<n>` 으로 포트를 연다(Unity `ControlServer.PortArg` · Godot `control_cli.gd` `_port_arg`). `open --pc --app <게임> --port <n>` 이 그 인자로 띄운다. 포트를 못 열면 Unity 도 경고만 남긴다. relay key 는 13100 이 아닌 포트면 `:<포트>` 가 붙는다. Device VISION PC 에이전트에 넘길 것은 [l4-plan.md](l4-plan.md) 마지막 절. 다음은 L5([l3-plan.md](l3-plan.md) 형태로 `l5-plan.md` 부터)
+- **L4 클라이언트마다 다른 포트 끝**. PR #61 · `v0.23.0`(CLI 0.23.0 · Unity SDK 0.18.0 · Godot SDK 0.6.0). SDK 는 실행 인자 `--control-cli-port=<n>` 으로 포트를 연다(Unity `ControlServer.PortArg` · Godot `control_cli.gd` `_port_arg`). `open --pc --app <게임> --port <n>` 이 그 인자로 띄운다. 포트를 못 열면 Unity 도 경고만 남긴다. relay key 는 13100 이 아닌 포트면 `:<포트>` 가 붙는다. Device VISION PC 에이전트에 넘길 것은 [l4-plan.md](l4-plan.md) 마지막 절.
+- **L5 값 검색 끝 · L1~L5 다 닫음**. PR #62 · `v0.24.0`(CLI 0.24.0 · Unity SDK 0.19.0 · Godot SDK 0.7.0). `search <값>` 은 값이 같은 게임 스크립트 칸(Unity 는 게임 타입 static 칸도)을 후보로 들고 `search <다음 값> --next` 는 후보만 `get` · `static-get` 으로 다시 읽어 좁힌다(Unity `Search.cs` · Godot `search.gd`). 답의 `target` · `prop` 은 `get` · `watch` 주소 그대로다. 이 체크리스트에 번호 붙은 다음 단계는 없다. P7~P10 은 사용자 결정을 기다린다
 - **L3 사전 키 끝**. PR #60 · `v0.22.0`(CLI 0.22.0 · Unity SDK 0.17.0 · Godot SDK 0.5.0). 칸 경로에서 `칸["키"]` 는 글자 키(Unity 는 키 타입으로 바꿔 열거 이름도), 사전의 `칸[n]` 은 정수 키, 사전 `.Count` 는 키 수다(Unity `Props.Walk` · Godot `props.gd` `_walk`, caps 의 `keys`). 없는 키는 있는 키 앞 20개를 붙여 실패한다
 - 진척 페이지(전체) — https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK (db 의 `meta/state` · `phases`(U0~U8 · P0~P10 · 번외, `done`/`total` 은 체크리스트 칸 수) · `tasks`(지금 단계 Task) · `log`). 체크리스트 칸을 바꾸거나 Task 가 끝날 때마다 ArtifactData 로 고친다(`status` 는 done · partial · doing · blocked · todo) — 페이지는 다시 publish 하지 않는다
 - 실기기 길 — 팜 토큰 길이 401(아래 「팜 연결」)이라 이 맥에 USB 로 꽂힌 폰에 adb 로 깔고 켠다(`open --relay` 는 깔기와 상관없이 붙는다). CI APK 는 잡마다 서명 키가 달라 다른 빌드로 바꿀 때 `adb uninstall` 이 먼저다 — 자동 권한이 막아 사용자가 `! ~/Library/Android/sdk/platform-tools/adb -s <serial> uninstall com.maxihan1.controlcli.sample` 로 지운다. `adb install` 출력은 자르지 말고 끝까지 본다(실패를 놓치면 옛 앱이 돈다)
@@ -175,11 +176,13 @@
 - [x] `conform` 초록(CI · 실기기 · 한 PC 에 클라이언트 둘) · README. CI Windows 첫째 · 둘째(13102) 모두 62/0/1 · Godot 4.5.2 · 4.7.2 첫째 · 둘째 모두 53/0/10 · 이 맥 macOS 앱(CI 빌드 6000.0 · 옛 Input) 13100 · 13102 둘 다 58/0/5. README 는 PC 절 "한 PC 에 클라이언트 여럿"
 
 ## L5. 값 검색
-- [ ] 설계 · 구현 계획(`l5-plan.md`). 값으로 변수를 고르고 다음 값으로 좁힌다(이름 난독화 대안)
-- [ ] Unity · Godot SDK · CLI · `protocol/commands.json`
-- [ ] `conform` 초록(CI · 실기기) · README 지원 표
+- [x] 설계 · 구현 계획([l5-plan.md](l5-plan.md)). 명령 `search {value, next?}`. 값으로 칸을 고르고 `next` 로 다음 값인 것만 남긴다(이름 난독화 대안)
+- [x] Unity · Godot SDK · CLI · `protocol/commands.json`(드라이버는 `npm run drivers`). Unity SDK 0.19.0 · Godot SDK 0.7.0 · CLI 0.24.0
+- [x] `conform` 초록(CI · 실기기) · README 지원 표. CI Windows 첫째 · 둘째 63/0/1 · Godot 4.5.2 · 4.7.2 첫째 · 둘째 54/0/10 · sample 빌드 11개 · 이 맥 macOS 앱(CI 빌드 6000.0 · 옛 Input) 59/0/5. README 는 명령 표 셋(CLI · MCP · SDK 정본)
 
 ## 남은 일
 번호 없는 머리라 다음 단계로 고르지 않는다.
 - [ ] 이 맥에서 Unity 6000.3.10f1 로 직접 구운 샘플(옛 Input)이 옛 Input 탐침 줄 8개(TouchText · InputText)에서 실패한다. main SDK 0.14.0 으로 구워도 같고, CI 가 구운 6000.0 빌드는 통과한다. 굽는 법(console checklist "이 맥에서 굽는 법")의 차이를 찾는다 (PR #58 남은 것). L2 때 같은 6000.3.10f1 로 Input System(`-activeInputHandler 1` · inputsystem 1.18.0)으로 구운 샘플은 이 8줄까지 61/0/1 통과했다. 옛 Input 빌드에서만 생긴다
 - [ ] relay 를 구운 빌드로 한 PC 에 클라이언트 둘을 띄워 relay key 가 `<앱>@<id>` · `<앱>@<id>:13102` 로 나뉘는지 실측한다. 지금은 relay 테스트(가짜 게임 hello 의 `port`)로만 봤다 (PR #61 남은 것)
+- [ ] 암호화 정수 타입(핵 방지용)을 쓰는 실제 빌드에서 `get` · `search` 가 값을 읽는지 확인한다. plan.md 6절 끝 "실제 빌드로 확인만" 이 L1~L5 어느 PR 에도 없었다 (PR #62 남은 것)
+- [ ] Godot class_name 스크립트의 static 변수는 `search` 가 보지 않는다(autoload 는 본다). 요청이 오면 더한다 (PR #62 남은 것)

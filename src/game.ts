@@ -164,6 +164,21 @@ export interface GameChanges extends Tail {
   changes: GameChange[];
 }
 
+/** search 후보 한 칸 — target · prop 은 get · watch 주소 그대로(static 은 target 이 없고 prop 이 getStatic 주소) */
+export interface GameFound {
+  target?: string;
+  prop: string;
+  value: unknown;
+}
+
+export interface GameSearch {
+  /** 후보 전체 수 — found 는 앞 100개 */
+  count: number;
+  found: GameFound[];
+  /** 10000개에서 멈췄다 — 더 드문 값으로 처음 검색한다 */
+  capped?: boolean;
+}
+
 /** 열린 장면 — loads · unloads 는 게임이 켜진 뒤 장면이 열리고 닫힌 수(같은 장면을 다시 열어도 는다) */
 export interface Scenes {
   active: string;
@@ -440,6 +455,11 @@ export class Game {
   /** 값 변경 기록 — watch 한 칸이 바뀐 프레임마다 before → value 한 줄. errors 와 같이 last 뒤만 */
   async changes(since = 0): Promise<GameChanges> {
     return (await this.call({ cmd: 'changes', since })) as unknown as GameChanges;
+  }
+
+  /** 값 검색 — 게임 스크립트 칸 중 값이 value 인 것을 후보로 든다. next 면 그 후보만 다시 읽어 좁힌다(이름 난독화 대안) */
+  async search(value: string | number, opts: { next?: boolean } = {}): Promise<GameSearch> {
+    return (await this.call({ cmd: 'search', value: String(value), ...(opts.next ? { next: true } : {}) })) as unknown as GameSearch;
   }
 
   /** 켜면 SDK 가 받은 명령마다 게임 로그에 한 줄(입력 글자 · 값은 ***) */
