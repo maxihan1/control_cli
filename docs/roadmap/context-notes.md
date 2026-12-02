@@ -374,3 +374,10 @@
 - 열거 키 사전에 없는 이름(`Stats["LUK"]`)은 키 타입으로 바꾸다 실패해 있는 키가 안 붙었다. 바꾸기 실패에도 있는 키를 붙이게 고쳤고, 다시 구운 앱(sample run 46820155608)에서 "— 있는 키: STR · DEX" 를 확인했다
 - Godot CI 4.5.2 · 4.7.2 conform "통과 53 · 실패 0 · 미실행 10"(L2 때 52 에서 L3 줄 하나가 늘었다)
 - CI(sample run 46820155608) — 빌드 11개 통과, `conform-windows` "통과 62 · 실패 0 · 미실행 1"(미실행은 PC 일시정지). 앞 run 46814719992 에서는 6000.0 StandaloneOSX(Input System) 빌드가 game-ci CLI `GitHub API returned 403`(러너 사정)으로 떨어졌고, 고친 커밋의 새 run 에서 통과했다. cli · drivers · sdk-compile · godot 통과
+
+## 2026-12-02 — L4 설계 ([l4-plan.md](l4-plan.md))
+
+- 인자는 `--control-cli-port=<n>` 한 형태다. Godot 문서가 엔진이 모르는 인자를 바꾸거나 버릴 수 있다고 해서, 띄어 쓴 두 토큰보다 한 토큰이 안전하다. Godot 는 `--` 뒤 사용자 인자도 같이 본다
+- 빈 포트를 SDK 가 알아서 고르지 않는다. 그러면 CLI · PC 에이전트가 어느 포트에 붙을지 알 수 없다
+- relay key 에 포트를 붙인다(13100 이 아닐 때만). 한 PC 의 클라이언트 둘은 기기 id 가 같아 relay 를 구운 빌드면 서로를 밀어낸다. 13100 게임의 key 는 그대로라 QA Hub 가 쓰는 key 는 바뀌지 않는다
+- Unity 가 포트를 못 열면 예외 대신 경고만 남긴다. Godot 는 이미 그렇고, 인자를 빼먹은 둘째 클라이언트가 relay 까지 못 거는 일을 막는다
