@@ -9,6 +9,7 @@
 - **콘솔별 가상 패드 · Windows 지원(2026-11-17 사용자 승인)** — 따로 선 줄기다. C1 · C2 끝(`v0.15.0`), C3 은 Windows PC 가 와야 해서 기다린다. 칸과 다음 걸음은 [docs/console/checklist.md](../console/checklist.md)
 - **다음 P7 Unreal — 사용자 결정 기다림(세션 안 띄움)** — 이 맥에 Unreal 이 없고 CI 러너가 정해지지 않았다(plan.md 「열린 결정」 Unreal CI — 자체 러너 · Epic 컨테이너는 Epic–GitHub 계정 잇기 · 디스크 100GB+). 사용자가 ① 러너(이 맥에 UE 5.4+ 를 깔아 self-hosted · 다른 기계 · Epic 컨테이너) ② 판을 정하면 그때 `p7-plan.md` 부터. P8 GameMaker · P9 RPG Maker 도 라이선스(Igor CLI · MZ 코어 스크립트)라 같은 까닭으로 기다린다
 - **리니지 라이크 대비 L1~L5(2026-12-02 사용자 "하나씩 진행하자")**. L1 화면 글자 기록 → L2 값 변경 감시 → L3 딕셔너리 키 읽기 → L4 클라이언트마다 다른 포트 → L5 값 검색 차례로 이어 달린다. 이유 · 고칠 곳은 [plan.md](plan.md) 6절, 칸은 이 파일 맨 끝 `## L1` ~ `## L5`, 계획은 `lN-plan.md`
+- **L1 화면 글자 끝** — PR #58 · `v0.20.0`(CLI 0.20.0 · Unity SDK 0.15.0 · Godot SDK 0.3.0). `texts [번호]` 는 처음 부른 때부터 SDK 가 매 프레임 화면 글자를 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다(Unity `ScreenTexts.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`). L2 값 변경 감시는 같은 번호 통 · 매 프레임 자리를 이어 쓰면 된다. 다음은 L2([l1-plan.md](l1-plan.md) 형태로 `l2-plan.md` 부터)
 - 진척 페이지(전체) — https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK (db 의 `meta/state` · `phases`(U0~U8 · P0~P10 · 번외, `done`/`total` 은 체크리스트 칸 수) · `tasks`(지금 단계 Task) · `log`). 체크리스트 칸을 바꾸거나 Task 가 끝날 때마다 ArtifactData 로 고친다(`status` 는 done · partial · doing · blocked · todo) — 페이지는 다시 publish 하지 않는다
 - 실기기 길 — 팜 토큰 길이 401(아래 「팜 연결」)이라 이 맥에 USB 로 꽂힌 폰에 adb 로 깔고 켠다(`open --relay` 는 깔기와 상관없이 붙는다). CI APK 는 잡마다 서명 키가 달라 다른 빌드로 바꿀 때 `adb uninstall` 이 먼저다 — 자동 권한이 막아 사용자가 `! ~/Library/Android/sdk/platform-tools/adb -s <serial> uninstall com.maxihan1.controlcli.sample` 로 지운다. `adb install` 출력은 자르지 말고 끝까지 본다(실패를 놓치면 옛 앱이 돈다)
 - 밖 공개 relay 시험 — cloudflared quick tunnel(`cloudflared tunnel --url http://127.0.0.1:<토큰 relay 포트>`, 계정 없는 임시 `trycloudflare.com` 주소)이 `wss` 를 그대로 넘긴다. 토큰은 job tmp 에만, 시험 뒤 터널 · relay 를 끈다. `farm.maxihan.com` 은 Devicefarm 의 SSH 터널이라 손대지 않는다
@@ -150,9 +151,9 @@
 - P2-A — `callMethod` · `set` · `callStatic` · `getStatic` · `setStatic` · `pref` · `setPref` · `deletePref` · `clearPrefs` · `timeScale` · `setTimeScale` · `scenes` · `loadScene` · `unloadScene` · `waitForScene`(꼴은 control_cli `src/game.ts`). `loadScene` · `unloadScene` · `waitForScene` 은 `scenes` 를 되풀이하는 바깥 기다리기라 kit 에도 같은 되풀이가 든다
 
 ## L1. 화면 글자 기록
-- [ ] 설계 · 구현 계획(`l1-plan.md`). 글자가 뜨거나 바뀔 때마다 번호를 붙여 두고 번호 뒤만 준다(`logs` 형태)
-- [ ] Unity · Godot SDK · CLI · `protocol/commands.json`(드라이버는 `npm run drivers`)
-- [ ] `conform` 초록(CI · 실기기) · README 지원 표
+- [x] 설계 · 구현 계획([l1-plan.md](l1-plan.md)). 글자가 뜨거나 바뀔 때마다 번호를 붙여 두고 번호 뒤만 준다(`logs` 형태)
+- [x] Unity · Godot SDK · CLI · `protocol/commands.json`(드라이버는 `npm run drivers`) — 명령 `texts`, Unity SDK 0.15.0 · Godot SDK 0.3.0 · CLI 0.20.0
+- [x] `conform` 초록(CI · 실기기) · README 지원 표 — CI Windows 60/0/1 · Godot 4.5.2 · 4.7.2 51/0/10 · sample 빌드 11개 · 이 맥 macOS 앱(CI 빌드 6000.0 · 옛 Input) 56/0/5. README 는 명령 표 셋(CLI · MCP · SDK 정본)
 
 ## L2. 값 변경 감시
 - [ ] 설계 · 구현 계획(`l2-plan.md`). 등록한 경로를 매 프레임 읽고 바뀌면 한 줄씩 남긴다(`logs` · `events` 형태)
@@ -173,3 +174,7 @@
 - [ ] 설계 · 구현 계획(`l5-plan.md`). 값으로 변수를 고르고 다음 값으로 좁힌다(이름 난독화 대안)
 - [ ] Unity · Godot SDK · CLI · `protocol/commands.json`
 - [ ] `conform` 초록(CI · 실기기) · README 지원 표
+
+## 남은 일
+번호 없는 머리라 다음 단계로 고르지 않는다.
+- [ ] 이 맥에서 Unity 6000.3.10f1 로 직접 구운 샘플(옛 Input)이 옛 Input 탐침 줄 8개(TouchText · InputText)에서 실패한다. main SDK 0.14.0 으로 구워도 같고, CI 가 구운 6000.0 빌드는 통과한다. 굽는 법(console checklist "이 맥에서 굽는 법")의 차이를 찾는다 (PR #58 남은 것)

@@ -482,6 +482,24 @@ const stepsFor = (s: Sample): Step[] => [
     },
   },
   {
+    cmds: ['texts', 'text-set', 'find'],
+    label: `L1 화면 글자 — text-set ${s.textSet.join(' · ')} 'conform-<n> <이름> token=<x×48>' → texts 에 칸마다 경로 · 「… token=***」`,
+    // 다음 B text-set 줄이 같은 칸을 다시 덮는다 — 이 줄이 남긴 글자가 뒤 줄 · 다음 판에 남지 않는다.
+    run: async (g) => {
+      const from = (await g.texts()).last;
+      const n = Date.now();
+      const want: string[] = [];
+      for (const name of s.textSet) {
+        await g.setText(name, `conform-${n} ${name} token=${'x'.repeat(48)}`);
+        want.push(`${(await g.find(name))?.path} conform-${n} ${name} token=***`);
+      }
+      // SDK 는 다음 프레임에 훑는다 — 칸 수만큼 모일 때까지 다시 묻는다.
+      const got = async () => (await g.texts(from)).texts.filter((t) => t.text.startsWith(`conform-${n}`)).map((t) => `${t.path} ${t.text}`);
+      await poll(`화면 글자 ${want.length}개`, got, (v) => v.length >= want.length);
+      same('화면 글자', (await got()).sort(), want.sort());
+    },
+  },
+  {
     cmds: ['text-set', 'find', 'get'],
     label: `B text-set ${s.textSet.join(' · ')} · 입력칸은 type 으로`,
     run: async (g) => {

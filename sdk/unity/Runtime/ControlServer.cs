@@ -34,12 +34,12 @@ namespace ControlCli
             "timescale-get", "timescale-set", "scenes", "scene-load", "scene-unload",
             "find-all", "find-at", "components", "members", "text-set",
             "touch-down", "touch-move", "touch-up", "swipe", "long-press", "mouse-move", "scroll", "key-down", "key-up", "tilt", "pointer", "input-reset", "pad",
-            "logs", "events", "sdk-log",
+            "logs", "events", "sdk-log", "texts",
             // 명령 뒤는 기능(commands.json 의 features) — rect 는 find 답의 화면 사각형, nested 는 칸 경로의 [i] · Count · members 펼치기.
             "rect", "nested",
         };
         // sdk/unity/package.json 의 version 과 같다(src/protocol.test.ts 가 본다).
-        public const string SdkVersion = "0.14.0";
+        public const string SdkVersion = "0.15.0";
 
         private sealed class Request
         {
@@ -143,6 +143,9 @@ namespace ControlCli
         }
 
         private void OnDestroy() => _listener?.Stop();
+
+        // texts 를 받은 뒤부터 — 게임이 Update 에서 바꾼 화면 글자를 그 프레임에 본다.
+        private void LateUpdate() => ScreenTexts.Tick();
 
         // 앱이 뒤로 가고(true) 돌아올 때(false) — events 의 game.paused · game.resumed.
         private void OnApplicationPause(bool paused) => GameEvents.Pause(paused);
@@ -500,6 +503,9 @@ namespace ControlCli
                 case "events":
                     if (c.since < 0) return Error("since 는 0 이상이어야 합니다");
                     return (c.cmd == "errors" ? GameErrors.Errors : c.cmd == "logs" ? GameErrors.Logs : GameEvents.Items).Since(c.since);
+                case "texts":
+                    if (c.since < 0) return Error("since 는 0 이상이어야 합니다");
+                    return ScreenTexts.Since(c.since);
                 case "sdk-log":
                     SdkLog.On = c.on;
                     return "{\"ok\":true,\"on\":" + (c.on ? "true" : "false") + "}";

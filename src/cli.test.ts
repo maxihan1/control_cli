@@ -246,7 +246,7 @@ test('conform — 표준 화면이면 PC 는 일시정지 줄만 미실행, 다�
   const bad = await fakeTcp(new FakeGame([node('Boot')]));
   try {
     await cli('-s=cf', 'open', '--pc', '--port', String(ok.port));
-    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 59 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 60 · 실패 0 · 미실행 1$/);
     await cli('-s=cf', 'close');
     await cli('-s=cf2', 'open', '--pc', '--port', String(bad.port));
     await assert.rejects(cli('-s=cf2', 'conform', '--port', String(bad.port)), /통과 \d+ · 실패 [1-9]/);
@@ -337,14 +337,14 @@ test('hold 는 번호를 줘도 · 빈 폰을 골라도 exclusive 를 싣고, �
   }
 });
 
-test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 60줄 통과', async () => {
+test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 61줄 통과', async () => {
   const f = await fakeFarm(standardScreen());
   const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
   const fc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_APP: 'http://builds/qa.apk' }, dir: own });
   try {
     await fc('hold');
     await fc('-s=fc', 'open');
-    assert.match(await fc('-s=fc', 'conform'), /통과 60 · 실패 0 · 미실행 0$/);
+    assert.match(await fc('-s=fc', 'conform'), /통과 61 · 실패 0 · 미실행 0$/);
     assert.ok(f.seen.includes('POST /wd/hub/session/S1/execute/sync'));
     await fc('-s=fc', 'close');
     await fc('release');
@@ -353,7 +353,7 @@ test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까�
   }
 });
 
-test('알림 명령 — logs · events 는 번호 뒤만 JSON 으로, sdk-log 는 Ran 줄', async () => {
+test('알림 명령 — logs · events · texts 는 번호 뒤만 JSON 으로, sdk-log 는 Ran 줄', async () => {
   const pc = await fakeTcp(standardScreen());
   const nt = (...argv: string[]) => cli('-s=nt', ...argv, '--port', String(pc.port));
   try {
@@ -366,6 +366,9 @@ test('알림 명령 — logs · events 는 번호 뒤만 JSON 으로, sdk-log �
     await nt('scene-unload', 'Second');
     const events = JSON.parse(await nt('events', '1')) as { last: number; events: { seq: number; type: string; scene: string }[] };
     assert.deepEqual(events.events.map((e) => [e.seq, e.type, e.scene]), [[2, 'scene.unloaded', 'Second']]);
+    await nt('text-set', 'StatusText', 'hello');
+    const texts = JSON.parse(await nt('texts')) as { texts: { seq: number; text: string; path: string }[] };
+    assert.deepEqual(texts.texts.map((t) => [t.seq, t.text, t.path]), [[1, 'hello', '/SampleCanvas/StatusText']]);
     await assert.rejects(nt('logs', 'x'), /logs \[이 번호 뒤부터\] 꼴이어야 합니다/);
     await assert.rejects(nt('sdk-log', 'yes'), /sdk-log on\|off 꼴이어야 합니다/);
     await nt('close');
@@ -600,7 +603,7 @@ test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고
   let ws = await fakeRelayGame(game, url);
   try {
     assert.match(await cli('-s=relay', 'open', '--relay', url), /^세션 relay 열림 — com\.fake\.game 1\.0 \(relay · macOS · FakeBook\) · fake 0 · SDK 0\.3\.0/m);
-    assert.match(await cli('-s=relay', 'conform'), /\n통과 59 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=relay', 'conform'), /\n통과 60 · 실패 0 · 미실행 1$/);
     ws.close();
     // relay 가 끊김을 알기 전이면 502(끊겼습니다), 안 뒤면 404(붙어 있지 않습니다)
     await assert.rejects(cli('-s=relay', 'snapshot'), /relay 에 붙어 있지 않습니다|relay 와 끊겼습니다/);

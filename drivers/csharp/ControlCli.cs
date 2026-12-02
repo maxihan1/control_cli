@@ -360,6 +360,10 @@ public class Game
     /// <param name="on">true 켜기 · false 끄기</param>
     public JsonObject SdkLog(bool on) => Send("sdk-log", new() { ["on"] = on });
 
+    /// <summary>화면 글자 기록(최근 500개) — 처음 받은 때부터 매 프레임 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다. 그때 떠 있던 글자는 적지 않는다. 40자 넘는 영숫자 토막은 ***</summary>
+    /// <param name="since">받아 둔 last — 그 번호 뒤만</param>
+    public JsonObject Texts(double? since = null) => Send("texts", new() { ["since"] = since });
+
     /// <summary>명령 JSON 하나를 이 드라이버 메서드로 보낸다 — conform --driver 의 다리</summary>
     public JsonObject Dispatch(string cmd, JsonObject a) => cmd switch
     {
@@ -410,6 +414,7 @@ public class Game
         "logs" => Logs(since: N(a, "since")),
         "events" => Events(since: N(a, "since")),
         "sdk-log" => SdkLog(B(a, "on")!.Value),
+        "texts" => Texts(since: N(a, "since")),
         _ => throw new GameException($"모르는 명령입니다: {cmd}"),
     };
     // ── 생성 끝 ──

@@ -478,6 +478,13 @@ public class ControlCli {
      */
     public Map<String, Object> sdkLog(boolean on) { return send("sdk-log", fields(Map.of(), "on", on)); }
 
+    /** 화면 글자 기록(최근 500개) — 처음 받은 때부터 매 프레임 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다. 그때 떠 있던 글자는 적지 않는다. 40자 넘는 영숫자 토막은 ***
+     * @param options 고를 칸 — since: 받아 둔 last — 그 번호 뒤만
+     */
+    public Map<String, Object> texts(Map<String, ?> options) { return send("texts", fields(only(options, "since"))); }
+
+    public Map<String, Object> texts() { return texts(Map.of()); }
+
     /** 명령 JSON 하나를 이 드라이버 메서드로 보낸다 — conform --driver 의 다리 */
     public Map<String, Object> dispatch(String cmd, Map<String, Object> a) {
         return switch (cmd) {
@@ -528,6 +535,7 @@ public class ControlCli {
             case "logs" -> logs(without(a));
             case "events" -> events(without(a));
             case "sdk-log" -> sdkLog(bool(a, "on"));
+            case "texts" -> texts(without(a));
             default -> throw new GameException("모르는 명령입니다: " + cmd);
         };
     }

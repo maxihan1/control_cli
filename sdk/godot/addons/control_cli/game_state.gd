@@ -78,6 +78,43 @@ static func event(type: String, fields: Dictionary = {}) -> void:
 	d.merge(fields)
 	events.add(d)
 
+# ── 화면 글자 ─────────────────────────────────────────
+
+static var texts := Feed.new("texts", 500)
+# 지난 훑기에 떠 있던 글자 — instance id → 글자. null 이면 아직 훑지 않는다.
+static var _shown = null
+
+# 처음 texts 를 받을 때부터 훑는다. 그때 떠 있던 글자는 기준으로만 두고 적지 않는다 — 안 쓰는 게임은 매 프레임 비용을 내지 않는다.
+static func texts_since(n: int) -> Dictionary:
+	if _shown == null:
+		_scan_texts(false)
+	return texts.since(n)
+
+# control_cli.gd _process 가 매 프레임 부른다 — SDK 가 장면 노드보다 먼저 돌아 한 프레임 늦게 보지만 놓치지는 않는다.
+static func tick_texts() -> void:
+	if _shown != null:
+		_scan_texts(true)
+
+# tree · find 와 같은 글자(Nodes.text_of — 비밀번호는 ***)를 본다. 지난 프레임에 없던 것이 뜨거나 글자가 바뀌면 적는다.
+# ponytail: 매 프레임 노드를 다 훑는다 — 노드가 수만 개인 게임에서 무거우면 Control · Label3D 만 찾게 줄인다.
+static func _scan_texts(record: bool) -> void:
+	var now := {}
+	for n in Nodes.tree().root.find_children("*", "", true, false):
+		if not _drawn(n):
+			continue
+		var t = Nodes.text_of(n)
+		if t == null or t == "":
+			continue
+		var id: int = n.get_instance_id()
+		now[id] = t
+		if record and _shown.get(id, "") != t:
+			texts.add({"occurredAt": stamp(), "text": mask(t), "path": Nodes.path_of(Nodes.trail_of(n), false)})
+	_shown = now
+
+# 그려지는 노드만 — 글자 칸이 있는 데이터 노드는 화면 글자가 아니다. n 은 타입 없이 받아야 Node 에 없는 is_visible_in_tree 를 부를 수 있다.
+static func _drawn(n) -> bool:
+	return (n is CanvasItem or n is Node3D) and n.is_visible_in_tree()
+
 # ── 장면 ──────────────────────────────────────────────
 
 static var loads := 0
