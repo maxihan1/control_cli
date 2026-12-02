@@ -91,6 +91,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   wait <ref|주소> [--text <글자>] [--gone] [--timeout <초>]
   layout [ref|주소]                                안전 영역 밖 · 겹침
   errors [번호] · logs [번호] · events [번호]       게임 예외 · 로그 전부 · 알림(장면 열림 · 닫힘 · 일시정지) — 이 번호 뒤만
+  texts [번호]                                     화면 글자 기록 — 처음 부른 때부터 새로 뜨거나 바뀐 글자 · 경로, 이 번호 뒤만
   sdk-log on|off                                   SDK 가 받은 명령마다 게임 로그에 한 줄(입력 글자 · 값은 ***)
   key <키[+키…]> [--duration <초>] [--power <-1~1>]   키(KeyCode 이름 — Escape · Space · Return · I · Alpha1 · Mouse0). Escape 는 폰 뒤로 키와 같다
   tap <x> <y> [--count <n>] [--interval <초>]      좌표 누르기(살펴볼 때만 — Ran 줄 없음)
@@ -616,10 +617,11 @@ export async function run(argv: string[], o: Options): Promise<string> {
     }
     case 'errors':
     case 'logs':
-    case 'events': {
+    case 'events':
+    case 'texts': {
       if (args[0] !== undefined && !/^\d+$/.test(args[0])) throw new Error(`${name} [이 번호 뒤부터] 꼴이어야 합니다`);
       const since = Number(args[0] ?? 0);
-      return JSON.stringify(await (name === 'errors' ? game.errors(since) : name === 'logs' ? game.logs(since) : game.events(since)));
+      return JSON.stringify(await (name === 'errors' ? game.errors(since) : name === 'logs' ? game.logs(since) : name === 'events' ? game.events(since) : game.texts(since)));
     }
     case 'sdk-log': {
       if (args[0] !== 'on' && args[0] !== 'off') throw new Error('sdk-log on|off 꼴이어야 합니다');

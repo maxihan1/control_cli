@@ -455,6 +455,13 @@ class Game:
         """
         return self.send('sdk-log', {'on': on})
 
+    def texts(self, *, since=None):
+        """화면 글자 기록(최근 500개) — 처음 받은 때부터 매 프레임 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다. 그때 떠 있던 글자는 적지 않는다. 40자 넘는 영숫자 토막은 ***
+
+        since: 받아 둔 last — 그 번호 뒤만
+        """
+        return self.send('texts', {'since': since})
+
     # ── 생성 끝 ──
 
 

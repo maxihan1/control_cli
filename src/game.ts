@@ -100,10 +100,10 @@ export interface LayoutProblem {
   rect?: number[];
 }
 
-/** 번호 뒤만 가져가는 답의 공통 칸 — errors · logs · events */
+/** 번호 뒤만 가져가는 답의 공통 칸 — errors · logs · events · texts */
 interface Tail {
   last: number;
-  /** 들고 있는 수(errors 200 · logs 500 · events 200)를 넘겨 밀려난 수 */
+  /** 들고 있는 수(errors 200 · logs 500 · events 200 · texts 500)를 넘겨 밀려난 수 */
   dropped?: number;
   /** 게임이 다시 켜져 번호가 1 부터 다시 셌다 */
   restarted?: boolean;
@@ -136,6 +136,18 @@ export type GameEvent = { seq: number; occurredAt: string } & (
 
 export interface GameEvents extends Tail {
   events: GameEvent[];
+}
+
+/** 새로 뜨거나 바뀐 화면 글자 — path 는 find 의 경로. 40자 넘는 영숫자 토막은 SDK 가 *** 로 가린다 */
+export interface GameText {
+  seq: number;
+  occurredAt: string;
+  text: string;
+  path: string;
+}
+
+export interface GameTexts extends Tail {
+  texts: GameText[];
 }
 
 /** 열린 장면 — loads · unloads 는 게임이 켜진 뒤 장면이 열리고 닫힌 수(같은 장면을 다시 열어도 는다) */
@@ -391,6 +403,11 @@ export class Game {
   /** 장면 열림 · 닫힘 · 앱 일시정지 알림 — errors 와 같이 last 뒤만 */
   async events(since = 0): Promise<GameEvents> {
     return (await this.call({ cmd: 'events', since })) as unknown as GameEvents;
+  }
+
+  /** 화면 글자 기록 — 처음 부른 때부터 SDK 가 매 프레임 훑어 새로 뜨거나 바뀐 글자를 남긴다. errors 와 같이 last 뒤만 */
+  async texts(since = 0): Promise<GameTexts> {
+    return (await this.call({ cmd: 'texts', since })) as unknown as GameTexts;
   }
 
   /** 켜면 SDK 가 받은 명령마다 게임 로그에 한 줄(입력 글자 · 값은 ***) */
