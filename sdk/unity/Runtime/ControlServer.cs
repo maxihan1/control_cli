@@ -35,12 +35,12 @@ namespace ControlCli
             "timescale-get", "timescale-set", "scenes", "scene-load", "scene-unload",
             "find-all", "find-at", "components", "members", "text-set",
             "touch-down", "touch-move", "touch-up", "swipe", "long-press", "mouse-move", "scroll", "key-down", "key-up", "tilt", "pointer", "input-reset", "pad",
-            "logs", "events", "sdk-log", "texts", "watch", "changes",
+            "logs", "events", "sdk-log", "texts", "watch", "changes", "search",
             // 명령 뒤는 기능(commands.json 의 features) — rect 는 find 답의 화면 사각형, nested 는 칸 경로의 [i] · Count · members 펼치기, keys 는 칸 경로의 사전 키.
             "rect", "nested", "keys",
         };
         // sdk/unity/package.json 의 version 과 같다(src/protocol.test.ts 가 본다).
-        public const string SdkVersion = "0.18.0";
+        public const string SdkVersion = "0.19.0";
 
         private sealed class Request
         {
@@ -97,6 +97,8 @@ namespace ControlCli
             public string @event;
             // sdk-log(P2-D)
             public bool on;
+            // search(L5) — 들고 있는 후보만 다시 읽어 좁힌다
+            public bool next;
         }
 
         private readonly ConcurrentQueue<Request> _requests = new ConcurrentQueue<Request>();
@@ -535,6 +537,8 @@ namespace ControlCli
                 case "changes":
                     if (c.since < 0) return Error("since 는 0 이상이어야 합니다");
                     return Watches.Since(c.since);
+                case "search":
+                    return Search.Run(c.value, c.next);
                 case "sdk-log":
                     SdkLog.On = c.on;
                     return "{\"ok\":true,\"on\":" + (c.on ? "true" : "false") + "}";
