@@ -381,3 +381,12 @@
 - 빈 포트를 SDK 가 알아서 고르지 않는다. 그러면 CLI · PC 에이전트가 어느 포트에 붙을지 알 수 없다
 - relay key 에 포트를 붙인다(13100 이 아닐 때만). 한 PC 의 클라이언트 둘은 기기 id 가 같아 relay 를 구운 빌드면 서로를 밀어낸다. 13100 게임의 key 는 그대로라 QA Hub 가 쓰는 key 는 바뀌지 않는다
 - Unity 가 포트를 못 열면 예외 대신 경고만 남긴다. Godot 는 이미 그렇고, 인자를 빼먹은 둘째 클라이언트가 relay 까지 못 거는 일을 막는다
+
+## 2026-12-02 — L4 확인
+
+- 이 맥 — CI 가 구운 macOS 샘플(sample run 46829369617 · Unity 6000.0.84f1 · 옛 Input · SDK 0.18.0)을 `-s a open --pc --app` · `-s b open --pc --app … --port 13102` 로 둘 띄웠다. `lsof` 에 13100 · 13102 가 프로세스마다 하나씩 열렸고, 둘째 · 첫째 차례로 conform 해 둘 다 "통과 58 · 실패 0 · 미실행 5"(L3 과 같다)
+- 같은 앱을 인자 없이 하나 더 띄우면 "127.0.0.1:13100 를 열지 못했습니다(AddressAlreadyInUse)" 경고만 남고 첫째는 그대로 답했다
+- CI Windows(run 46829369617) — 첫째 · 둘째(13102) 모두 "통과 62 · 실패 0 · 미실행 1". Godot 4.5.2 · 4.7.2 — 엔진 인자 앞에 `--control-cli-port=13102` 를 그대로 붙여도 둘째가 13102 를 열었고 둘 다 "통과 53 · 실패 0 · 미실행 10"
+- CLI Windows 테스트의 PC 가짜 게임은 node 라 `--control-cli-port` 를 모르는 옵션으로 보고 바로 꺼진다(종료 코드 9). Windows 에서만 가짜 게임을 13100 에 열고 `--port` 를 뺐다. 인자 넘기기는 launch 테스트가 셸 스크립트로 본다
+- 첫 CI 에서 6000.0 WebGL 은 il2cpp 가 Segmentation fault 로, StandaloneOSX(Input System)는 game-ci CLI `GitHub API returned 403` 으로 떨어졌다. 둘 다 러너 사정이라 떨어진 잡만 다시 돌렸다
+- relay key 의 `:<포트>` 는 relay 테스트로만 봤다. relay 를 구운 빌드 실측은 체크리스트 "남은 일"로 옮겼다
