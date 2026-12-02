@@ -325,3 +325,12 @@
 - 이 맥 `npm test` 의 drivers.test 가 건너뜀 0 으로 15/15
 - Unity 6000.0 macOS 앱(SDK 0.10.0) — `conform --driver 'dotnet run --project drivers/csharp'` 「통과 52 · 실패 0 · 미실행 1」, Robot `standard.robot` 7/7. Godot 4.7.2 macOS 앱(SDK 0.1.0) — C# 다리 「통과 47 · 실패 0 · 미실행 6」(Godot 기준값). Robot 표준 suite 는 Unity 이름(`//Bag/Slot`)이라 Godot 엔 안 돌렸다
 - P5 Recorder 가 내보낸 C#(`Recorded.cs` 를 드라이버 csproj 옆에 두고 `dotnet run`) · Robot 기록 — 두 앱 다 통과. 이로써 다섯 언어 모두 이 맥 실기기 초록
+
+## 2026-12-02 — L1 설계
+
+- 명령 이름은 `texts`. 번호 뒤만 주는 명령(`errors` · `logs` · `events`)이 모두 복수 명사라 맞췄다
+- 훑기는 처음 `texts` 를 받을 때 시작한다. 늘 켜 두면 SDK 를 넣은 QA 빌드가 모두 매 프레임 비용을 낸다(성능 시험에도). 시작할 때 떠 있던 글자를 적지 않으니 첫 답의 `last` 는 0 이다
+- 바뀜을 알리는 이벤트를 쓰지 않고 매 프레임 훑는다. uGUI `Text` 는 엔진 전체 이벤트가 없고 Godot Label 도 글자 바뀜 시그널이 없다. TMP 이벤트만 쓰면 엔진 · UI 마다 다르게 된다
+- Unity 는 트리 전체(`Tree.ChildrenOf`)를 매 프레임 내려가지 않고 `FindObjectsOfType<Text>` · `<TMP_Text>` 로 찾는다. 트리를 내려가면 노드마다 List 를 만들어 매 프레임 GC 쓰레기가 수백 KB 생긴다. UI Toolkit 만 문서 트리를 내려간다(컨트롤 속 비밀번호 글자를 안 보려고)
+- 경로는 적을 때만 센다(`Tree.PathOf` · `Nodes.path_of`). 트리를 처음부터 찾아 내려가 비싸지만 바뀐 글자에만 든다
+- Unity 는 `LateUpdate` 에서 훑는다. 게임이 `Update` 에서 바꾼 글자를 그 프레임에 본다. Godot 은 SDK autoload `_process` 가 장면 노드보다 먼저 돌아 한 프레임 늦게 보지만 놓치지는 않는다
