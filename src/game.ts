@@ -210,6 +210,8 @@ const INPUT = ['count', 'interval', 'via', 'duration', 'power'];
 // 칸 경로의 [i] · members 칸 펼치기는 caps 의 nested 부터. 옛 SDK 는 [i] 를 칸 이름으로 읽어 「칸이 없습니다」라 답한다.
 const NESTED = 'Unity SDK 0.14.0 · Godot SDK 0.2.0 이상으로 올립니다';
 const indexed = (c: Command) => [c.prop, c.component].some((p) => typeof p === 'string' && p.includes('['));
+// 사전 키 ["키"] 는 caps 의 keys 부터. 옛 SDK 는 「원소 번호는 정수로」라 답해 무엇을 올릴지 모른다. [n] 은 목록 원소와 같은 글자라 보낸다.
+const keyed = (c: Command) => [c.prop, c.component].some((p) => typeof p === 'string' && p.includes('["'));
 const timed = (c: Command) => INPUT.some((k) => c[k] !== undefined) || (c.cmd === 'key' && typeof c.key === 'string' && c.key.includes('+'));
 const at = (a: At) => (typeof a === 'string' ? { target: a } : { x: a.x, y: a.y });
 // 준 칸만 싣는다 — 옛 명령 꼴이 그대로 남는다.
@@ -254,6 +256,7 @@ export class Game {
       throw new Error(`이 게임의 SDK 는 ${command.cmd} 를 못 합니다(할 수 있는 것: ${this.caps.join(' · ')}) — SDK 를 올립니다`);
     if (this.caps && !this.caps.includes('find-all') && newer(command)) throw new Error('이 게임의 SDK 는 선택자 · inactive · camera 를 못 읽습니다 — SDK 0.5.0 이상으로 올립니다');
     if (this.caps && !this.caps.includes('touch-down') && timed(command)) throw new Error('이 게임의 SDK 는 횟수 · 시간 · 세기 · 여러 키 · via 를 못 읽습니다 — SDK 0.6.0 이상으로 올립니다');
+    if (this.caps && !this.caps.includes('keys') && keyed(command)) throw new Error('이 게임의 SDK 는 칸 경로의 사전 키(["키"])를 못 읽습니다 — Unity SDK 0.17.0 · Godot SDK 0.5.0 이상으로 올립니다');
     if (this.caps && !this.caps.includes('nested') && indexed(command)) throw new Error(`이 게임의 SDK 는 칸 경로의 [i] 원소를 못 읽습니다 — ${NESTED}`);
     // SDK 의 count 는 int 칸이라 1.5 를 어떻게 읽을지 정해져 있지 않다.
     if (command.count !== undefined && !Number.isInteger(command.count)) throw new Error('count 는 정수입니다');

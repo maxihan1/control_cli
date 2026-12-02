@@ -740,7 +740,16 @@ export function standardScreen(idAccept = keyFilter(8)): FakeGame {
         {
           methods: { 'TouchProbe.Say': (word, times) => (touch.text = `${word} ${times}`) },
           // conform B 칸 경로 줄 — SDK 가 경로를 따라 읽은 답
-          props: { 'TouchProbe.Waves.Count': 2, 'TouchProbe.Waves[1].Name': 'boss', 'TouchProbe.Waves[-1].Counts[0]': 1, 'TouchProbe.Breaks[1]': 3 },
+          props: {
+            'TouchProbe.Waves.Count': 2,
+            'TouchProbe.Waves[1].Name': 'boss',
+            'TouchProbe.Waves[-1].Counts[0]': 1,
+            'TouchProbe.Breaks[1]': 3,
+            // conform L3 사전 키 줄
+            'TouchProbe.Stats["STR"]': 10,
+            'TouchProbe.Stats.Count': 2,
+            'TouchProbe.Items[1001]': 'sword',
+          },
           components: ['UnityEngine.RectTransform', 'UnityEngine.Canvas', 'UnityEngine.UI.CanvasScaler', 'UnityEngine.UI.GraphicRaycaster', 'Sample.TouchProbe'],
           members: {
             TouchProbe: {
