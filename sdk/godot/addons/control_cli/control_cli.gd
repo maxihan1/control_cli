@@ -3,7 +3,7 @@ extends Node
 
 const PORT := 13100
 # sdk/godot/addons/control_cli/plugin.cfg 의 version 과 같다(src/protocol.test.ts 가 본다).
-const SDK_VERSION := "0.3.0"
+const SDK_VERSION := "0.4.0"
 # protocol/commands.json 의 명령 이름과 같은 차례(src/protocol.test.ts 가 본다) — 명령 뒤는 기능(rect · nested).
 const CAPS := [
 	"ping", "tree", "find", "click", "drag", "type", "get", "tap", "key", "screenshot", "errors", "layout",
@@ -11,7 +11,7 @@ const CAPS := [
 	"timescale-get", "timescale-set", "scenes", "scene-load", "scene-unload",
 	"find-all", "find-at", "components", "members", "text-set",
 	"touch-down", "touch-move", "touch-up", "swipe", "long-press", "mouse-move", "scroll", "key-down", "key-up", "tilt", "pointer", "input-reset",
-	"logs", "events", "sdk-log", "texts",
+	"logs", "events", "sdk-log", "texts", "watch", "changes",
 	"rect", "nested",
 ]
 const RETRY_MS := 2000
@@ -68,6 +68,7 @@ func _notification(what: int) -> void:
 func _process(_delta: float) -> void:
 	GameState.tick()
 	GameState.tick_texts()
+	GameState.tick_watches()
 	_poll_tcp()
 	_poll_relay()
 	while not _busy and not _queue.is_empty():
@@ -189,7 +190,7 @@ func _run(item: Dictionary) -> void:
 # sdk-log — 이름 칸은 그대로, 값 칸(text · value · args)은 「이름=***」. 실패 글에 섞인 입력값도 ***(Unity SdkLog.cs 와 같은 줄).
 func _write_sdk_log(c: Dictionary, reply: Dictionary) -> void:
 	var cmd := str(c.get("cmd", ""))
-	if cmd in ["logs", "events", "errors", "sdk-log", "texts"]:
+	if cmd in ["logs", "events", "errors", "sdk-log", "texts", "changes"]:
 		return
 	var head := "[ControlCli] " + cmd
 	for k in ["target", "to", "name", "method", "prop", "key"]:
@@ -293,6 +294,8 @@ func _handle(c: Dictionary):
 			return Props.call_static(str(c.get("method", "")), c.get("args", []) if c.get("args") is Array else [])
 		"static-get":
 			return Props.get_static(str(c.get("prop", "")))
+		"watch":
+			return GameState.watch(target, str(c.get("prop", "")))
 		"static-set":
 			return Props.set_static(str(c.get("prop", "")), str(c.get("value", "")))
 		"pref-get":
@@ -313,12 +316,14 @@ func _handle(c: Dictionary):
 			return GameState.load_scene(str(c.get("name", "")), str(c.get("mode", "")))
 		"scene-unload":
 			return GameState.unload_scene(str(c.get("name", "")))
-		"errors", "logs", "events", "texts":
+		"errors", "logs", "events", "texts", "changes":
 			var since := _num(c, "since", 0)
 			if since < 0:
 				return Props.fail("since 는 0 이상이어야 합니다")
 			if cmd == "texts":
 				return GameState.texts_since(int(since))
+			if cmd == "changes":
+				return GameState.changes.since(int(since))
 			var feed = GameState.errors if cmd == "errors" else GameState.logs if cmd == "logs" else GameState.events
 			return feed.since(int(since))
 		"sdk-log":

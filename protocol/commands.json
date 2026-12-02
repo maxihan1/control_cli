@@ -344,6 +344,19 @@
       "name": "texts",
       "summary": "화면 글자 기록(최근 500개) — 처음 받은 때부터 매 프레임 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다. 그때 떠 있던 글자는 적지 않는다. 40자 넘는 영숫자 토막은 ***",
       "args": { "since": { "type": "number", "required": false, "summary": "받아 둔 last — 그 번호 뒤만" } }
+    },
+    {
+      "name": "watch",
+      "summary": "값 변경 감시 등록 — 이 칸을 매 프레임 읽어 바뀔 때마다 changes 에 남긴다. 답은 get · static-get 과 같은 지금 값. 같은 칸을 다시 보내면 값만 준다. 게임을 다시 켜면 풀린다",
+      "args": {
+        "target": { "type": "string", "required": false, "summary": "오브젝트 주소 — 없으면 prop 이 static 주소(static-get 과 같다)" },
+        "prop": { "type": "string", "required": true, "summary": "컴포넌트.칸[.칸…](get 과 같다) · target 이 없으면 타입.칸[.칸…]" }
+      }
+    },
+    {
+      "name": "changes",
+      "summary": "값 변경 기록(최근 500개) — watch 한 칸이 바뀐 프레임마다 한 줄(before → value). 읽히지 않는 동안은 적지 않는다",
+      "args": { "since": { "type": "number", "required": false, "summary": "받아 둔 last — 그 번호 뒤만" } }
     }
   ]
 }
