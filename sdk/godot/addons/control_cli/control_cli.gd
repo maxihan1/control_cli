@@ -3,7 +3,7 @@ extends Node
 
 const PORT := 13100
 # sdk/godot/addons/control_cli/plugin.cfg 의 version 과 같다(src/protocol.test.ts 가 본다).
-const SDK_VERSION := "0.5.0"
+const SDK_VERSION := "0.6.0"
 # protocol/commands.json 의 명령 이름과 같은 차례(src/protocol.test.ts 가 본다) — 명령 뒤는 기능(rect · nested · keys).
 const CAPS := [
 	"ping", "tree", "find", "click", "drag", "type", "get", "tap", "key", "screenshot", "errors", "layout",
@@ -23,6 +23,8 @@ const GameState := preload("game_state.gd")
 const GameLogger := preload("game_logger.gd")
 
 var _server: TCPServer
+# 연 포트 — 실행 인자 --control-cli-port=<n> 이 없으면 PORT.
+var _port := PORT
 # 열린 TCP 연결 — [peer, 받다 만 바이트].
 var _peers := []
 # 받은 차례 — {line, answer}. 답을 미루는 명령(누르기 · 끌기 · 키 · 스크린샷)이 끝나야 다음을 꺼낸다.
@@ -44,12 +46,13 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Nodes.sdk = self
 	if not OS.has_feature("web"):
+		_port = _port_arg()
 		_server = TCPServer.new()
-		var err := _server.listen(PORT, "127.0.0.1")
+		var err := _server.listen(_port, "127.0.0.1")
 		if err == OK:
-			print("[ControlCli] 127.0.0.1:%d 에서 명령을 받습니다" % PORT)
+			print("[ControlCli] 127.0.0.1:%d 에서 명령을 받습니다" % _port)
 		else:
-			push_warning("[ControlCli] 127.0.0.1:%d 를 열지 못했습니다(%s)" % [PORT, error_string(err)])
+			push_warning("[ControlCli] 127.0.0.1:%d 를 열지 못했습니다(%s) — 같은 PC 의 다른 클라이언트는 --control-cli-port=<n> 으로 띄웁니다" % [_port, error_string(err)])
 	var address := _page_address() if OS.has_feature("web") else ""
 	if address == "":
 		address = str(ProjectSettings.get_setting("control_cli/relay", "")).strip_edges()
@@ -148,6 +151,15 @@ func _relay_down() -> void:
 	_relay_up = false
 	_relay_retry_at = Time.get_ticks_msec() + RETRY_MS
 
+# 실행 인자 --control-cli-port=<n>(-- 뒤 사용자 인자도) — 없거나 1~65535 가 아니면 13100(L4).
+func _port_arg() -> int:
+	for a: String in OS.get_cmdline_args() + OS.get_cmdline_user_args():
+		if a.begins_with("--control-cli-port="):
+			var p := a.trim_prefix("--control-cli-port=")
+			if p.is_valid_int() and int(p) > 0 and int(p) < 65536:
+				return int(p)
+	return PORT
+
 # 웹 — 페이지 주소 ?controlcli=<주소> 가 구운 주소보다 먼저(P3-B 와 같음).
 func _page_address() -> String:
 	var v = JavaScriptBridge.eval("new URLSearchParams(location.search).get('controlcli') || ''", true)
@@ -163,6 +175,9 @@ func _hello() -> Dictionary:
 	else:
 		id = OS.get_unique_id()
 	h.merge({"platform": OS.get_name(), "model": OS.get_model_name(), "device": OS.get_model_name(), "deviceId": id})
+	# 13100 이 아닌 포트로 띄운 클라이언트만 — relay 가 key 에 붙여 한 PC 의 클라이언트 둘을 나눈다(L4).
+	if _port != PORT:
+		h["port"] = _port
 	return h
 
 func _ping() -> Dictionary:

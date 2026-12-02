@@ -23,8 +23,9 @@ namespace ControlCli
     [Preserve]
     public sealed class ControlServer : MonoBehaviour
     {
-        // 127.0.0.1 만 연다 — 폰 밖에서는 adb forward 로만 닿는다.
-        public const int Port = 13100;
+        // 127.0.0.1 만 연다 — 폰 밖에서는 adb forward 로만 닿는다. PC 에 클라이언트를 여럿 띄우면 실행 인자 --control-cli-port=<n> 으로 나눈다(L4).
+        public const int DefaultPort = 13100;
+        public static int Port { get; private set; } = DefaultPort;
         private const int ReplyTimeoutMs = 10000;
         // protocol/commands.json 의 명령 이름과 같은 차례(src/protocol.test.ts 가 본다) — ping 의 caps 로 CLI 에 알린다.
         private static readonly string[] Caps =
@@ -39,7 +40,7 @@ namespace ControlCli
             "rect", "nested", "keys",
         };
         // sdk/unity/package.json 의 version 과 같다(src/protocol.test.ts 가 본다).
-        public const string SdkVersion = "0.17.0";
+        public const string SdkVersion = "0.18.0";
 
         private sealed class Request
         {
@@ -132,17 +133,36 @@ namespace ControlCli
             // 브라우저는 포트 · 스레드가 없다 — 페이지에서 relay 로만 건다(P3-B).
             Relay.StartWeb();
 #else
-            _listener = new TcpListener(IPAddress.Loopback, Port);
-            _listener.Start();
-            _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ControlCli" };
-            _acceptThread.Start();
-            Debug.Log($"[ControlCli] 127.0.0.1:{Port} 에서 명령을 받습니다");
+            Port = PortArg();
+            try
+            {
+                _listener = new TcpListener(IPAddress.Loopback, Port);
+                _listener.Start();
+                _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "ControlCli" };
+                _acceptThread.Start();
+                Debug.Log($"[ControlCli] 127.0.0.1:{Port} 에서 명령을 받습니다");
+            }
+            catch (SocketException e)
+            {
+                // 같은 PC 에 둘째 클라이언트를 인자 없이 띄웠다 — relay 는 그대로 건다(Godot 와 같다).
+                _listener = null;
+                Debug.LogWarning($"[ControlCli] 127.0.0.1:{Port} 를 열지 못했습니다({e.SocketErrorCode}) — 같은 PC 의 다른 클라이언트는 --control-cli-port=<n> 으로 띄웁니다");
+            }
             // instrument --relay 로 주소를 구운 빌드만 — 없으면 아무것도 안 한다.
             Relay.Start(Ask);
 #endif
         }
 
         private void OnDestroy() => _listener?.Stop();
+
+        // 실행 인자 --control-cli-port=<n> — 없거나 1~65535 가 아니면 13100.
+        private static int PortArg()
+        {
+            const string flag = "--control-cli-port=";
+            foreach (var a in Environment.GetCommandLineArgs())
+                if (a.StartsWith(flag, StringComparison.Ordinal) && int.TryParse(a.Substring(flag.Length), out var p) && p > 0 && p < 65536) return p;
+            return DefaultPort;
+        }
 
         // texts · watch 를 받은 뒤부터 — 게임이 Update 에서 바꾼 화면 글자 · 값을 그 프레임에 본다.
         private void LateUpdate()
