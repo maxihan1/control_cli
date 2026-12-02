@@ -16,7 +16,7 @@
 - **PR #32 · `one-command-install` branch 는 main 에 합치지 않는다**(사용자 2026-11-17 「pr 32는 버려 저건 SDK 전달용으로 명칭만 변경 한거야」). 지우지도 않는다 — 전달용 zip 을 다시 만들 때 쓴다. main 의 심볼은 `CONTROL_CLI*` 그대로다
 - **Input System 원본** — `~/Projects/boss-room/Library/PackageCache/com.unity.inputsystem@57d0e36f6123`(1.18.0). 읽기만 한다
 - **실측 장비** — 이 맥 Unity `/Applications/Unity/Hub/Editor/6000.3.10f1`. 화면이 잠들면 `caffeinate -d -u -t 900` 을 건 채 돌린다
-- QA Hub(test_platform) 쪽 Q1~Q5 는 그 저장소의 `/tpx` 절차로 간다. 여기서는 고치지 않는다 — 아래 「QA Hub 다음 줄」
+- QA Hub(test_platform) 쪽 Q1~Q5 는 그 저장소의 GAME-F4-01~08 로 끝났다(2026-11-19 ~ 23 실측, 그 저장소 `docs/wbs.md`). 칸마다 근거는 맨 끝 `## QA Hub 다음 줄`
 
 계획: [plan.md](plan.md)(2026-11-17 사용자 승인). 결정과 까닭은 [context-notes.md](context-notes.md).
 
@@ -60,8 +60,8 @@
 - 남은 것 — IL2CPP(Windows IL2CPP 는 Windows 에서만 구워져 boss-room 의 Linux runner 로는 안 됨) · 샘플 conform
 
 ## QA Hub 다음 줄 (이 저장소에서는 고치지 않는다)
-- [ ] Q1 명세와 `[계약 변경 필요]` 승인 — 플랫폼과 패드 · `pc` 길 · `app_build.platform` · `GameDriver` 의 키 · 패드 · 증적. **`PC_RUNNER_URL` 은 버림**(2026-11-19 사용자 — 러너는 서버에 두고 PC 는 VISION 기기로, 모바일과 같게 · C3)
-- [ ] Q2 kit · 러너 — PC 길(control-cli `v0.15.0`)
-- [ ] Q3 admin — 빌드 · 실행 요청 · 배분 · 화면
-- [ ] Q4 케이스 작성 지침
-- [ ] Q5 Windows PC 실측
+- [x] Q1 명세와 `[계약 변경 필요]` 승인 — 플랫폼과 패드 · `pc` 길 · `app_build.platform` · `GameDriver` 의 키 · 패드 · 증적. **`PC_RUNNER_URL` 은 버림**(2026-11-19 사용자 — 러너는 서버에 두고 PC 는 VISION 기기로, 모바일과 같게 · C3). test_platform GAME-F4-01 · 04(2026-11-19)
+- [x] Q2 kit · 러너 — PC 길(control-cli `v0.15.0`). test_platform GAME-F4-02(PR #857 · control-cli v0.16.1 로 올림)
+- [x] Q3 admin — 빌드 · 실행 요청 · 배분 · 화면. test_platform GAME-F4-03 · 05 · 06(PR #859 · #865 · #867)
+- [x] Q4 케이스 작성 지침. test_platform GAME-F4-07(PR #869)
+- [x] Q5 Windows PC 실측. test_platform GAME-F4-08(실측 2026-11-22 ~ 23 · PR #1130). Boss Room PC 정식 실행 다섯 번(11-23 450건 중 통과 439). 패드마다 남은 결과와 반납한 뒤 PC 상태는 따로 확인하지 않았다
