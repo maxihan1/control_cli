@@ -83,6 +83,8 @@ npx control-cli help
 export PLATFORM_APPIUM_URL=http://<팜>:4723/wd/hub PLATFORM_APPIUM_TOKEN=pat_…   # 팜이 인증을 켰을 때만 토큰
 npx control-cli hold --minutes 30                 # 빈 폰 하나를 잡는다(--udid 로 고를 수도) — 방금 놓은 폰은 팜이 정리를 마칠 때까지 20초까지 기다린다
 # hold 는 사용 시작 본문에 늘 exclusive 를 싣는다. 누가 쓰는 중인 폰은 같은 계정이어도 VISION 이 409 로 거절한다(Devicefarm ADR-066). 이미 잡은 폰에 hold 를 다시 부르지 않는다
+# hold 는 사용 시작마다 번호표(UUID)를 새로 만들어 본문 ticket 으로 싣고 .control-cli/ticket 에 둔다. VISION 은 그 번호표로만 반납을 받는다(Devicefarm ADR-068)
+# VISION 이 사용 시작을 409 로 거절하면(다른 일이 사용 중 · 정리 중 · 남의 예약 등) 종료 코드 3 이다. 아무것도 잡지 않았으니 부른 쪽은 다른 폰으로 넘어가도 된다. 다른 실패는 1
 npx control-cli open --app https://…/qa.apk       # 잡은 폰에 깔고 켠 뒤 게임이 답할 때까지 기다려 첫 화면을 찍는다
 npx control-cli snapshot                          # - Snapshot: .control-cli/default-….yml · - Screenshot: ….png
 npx control-cli type e2 qa_user01                 # Ran: await game.type('IdInput', 'qa_user01')
@@ -90,6 +92,8 @@ npx control-cli click e3                          # Ran: await game.click('Login
 npx control-cli wait e5 --text 아이디는           # Ran: await game.waitFor('StatusText', { text: '아이디는' })
 npx control-cli close                             # Appium 세션을 닫는다
 npx control-cli release                           # 폰을 놓는다 — 팜이 깐 게임 · 데이터를 지운다
+# release 는 잡은 기록(.control-cli/held · ticket)의 번호표를 실어 보낸다. 할당 시간이 끝나 다른 일이 그 폰을 잡았으면 VISION 이 409 로 거절해 그 일이 끊기지 않는다
+# PLATFORM_DEVICE_UDID 번호에 잡은 기록이 없으면 반납하지 않는다. 직접 잡은 폰이 맞으면 --udid 로 준다(번호표 없이 보낸다)
 ```
 
 화면 파일 한 줄이 오브젝트 하나다. 글자 · 버튼이 아니고 갈림길도 아닌 외길 오브젝트는 빠진다. ref 는 마지막 화면에서만 쓴다.

@@ -7,7 +7,7 @@ import { join, sep } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { capabilities } from './appium.js';
-import { run, TIMING } from './cli.js';
+import { REFUSED_EXIT, run, TIMING } from './cli.js';
 import { CONFORM } from './conform.js';
 import { button, fakeFarm, FakeGame, fakeRelayGame, fakeTcp, fakeUsbmux, node, standardScreen } from './fake-game.js';
 import { READY, SETTLE, WAIT } from './game.js';
@@ -333,14 +333,21 @@ test('hold 는 요청한 사람 · 용도 환경값을 VISION 이 받는 모양�
       // 가짜 VISION 도 exclusive 면 사용 중인 폰을 거절한다. 목록은 늘 R1 이 빈 폰이라 회차마다 비운다
       f.held.clear();
       await run(['hold'], { env, dir: own });
-      assert.deepEqual(f.state.holdBody, { minutes: 30, exclusive: true, ...label }, `폰 ${JSON.stringify(extra)}`);
+      assert.deepEqual(noTicket(f.state.holdBody), { minutes: 30, exclusive: true, ...label }, `폰 ${JSON.stringify(extra)}`);
       await run(['hold', '--pc'], { env, dir: own });
-      assert.deepEqual(f.state.holdBody, { minutes: 30, filter: 'platform=windows', ...label }, `PC ${JSON.stringify(extra)}`);
+      assert.deepEqual(noTicket(f.state.holdBody), { minutes: 30, filter: 'platform=windows', ...label }, `PC ${JSON.stringify(extra)}`);
     }
   } finally {
     f.server.close();
   }
 });
+
+// 번호표는 사용 시작마다 새로 만든 UUID 라 본문 비교에서 떼고 모양만 본다
+function noTicket(body: unknown): unknown {
+  const { ticket, ...rest } = body as { ticket?: unknown };
+  assert.match(String(ticket), /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  return rest;
+}
 
 // 같은 계정(qahub-runner)의 다른 일이 쓰는 폰을 받아 반납 때 그 일을 끊지 않게 늘 싣는다 (Devicefarm ADR-066)
 test('hold 는 번호를 줘도 · 빈 폰을 골라도 exclusive 를 싣고, 이미 사용 중인 폰이면 VISION 의 거절을 그대로 낸다', async () => {
@@ -349,11 +356,11 @@ test('hold 는 번호를 줘도 · 빈 폰을 골라도 exclusive 를 싣고, �
   const env = { PLATFORM_APPIUM_URL: f.url };
   try {
     await run(['hold', '--udid', 'R1'], { env, dir: own });
-    assert.deepEqual(f.state.holdBody, { minutes: 30, exclusive: true });
-    await assert.rejects(run(['hold', '--udid', 'R1'], { env, dir: own }), /HTTP 409 로 답했습니다: 이미 사용 중입니다\(사용 계정 qahub-runner\)/);
+    assert.deepEqual(noTicket(f.state.holdBody), { minutes: 30, exclusive: true });
+    await assert.rejects(run(['hold', '--udid', 'R1'], { env, dir: own }), /HTTP 409 로 답했습니다: 번호표가 다른 사용입니다/);
     await run(['release'], { env, dir: own });
     await run(['hold'], { env, dir: own });
-    assert.deepEqual(f.state.holdBody, { minutes: 30, exclusive: true });
+    assert.deepEqual(noTicket(f.state.holdBody), { minutes: 30, exclusive: true });
   } finally {
     f.server.close();
   }
@@ -717,4 +724,59 @@ test('이 컴퓨터 주소에 relay 가 없으면 open 이 백그라운드로 �
     Object.assign(TIMING, { openWaitMs: 200 });
   }
   await assert.rejects(cli('-s=far', 'open', '--relay', 'wss://relay.invalid'), /relay https:\/\/relay\.invalid 에 닿지 못했습니다 — 밖 relay 는 띄우지 않습니다/);
+});
+
+// 같은 계정(qahub-runner)의 다른 일이 쓰는 디바이스를 반납해 그 일을 끊지 않게 한다 (Devicefarm ADR-068)
+test('hold 는 사용 시작마다 번호표를 새로 싣고 ticket 파일에 두며, release 는 같은 번호표로만 반납한다', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  const env = { PLATFORM_APPIUM_URL: f.url };
+  try {
+    await run(['hold'], { env, dir: own });
+    const first = (f.state.holdBody as { ticket: string }).ticket;
+    assert.equal(await readFile(join(own, 'ticket'), 'utf8'), first);
+    await run(['release'], { env, dir: own });
+    assert.ok(!f.held.has('R1'));
+    await assert.rejects(readFile(join(own, 'ticket')), /ENOENT/);
+    await run(['hold'], { env, dir: own });
+    assert.notEqual((f.state.holdBody as { ticket: string }).ticket, first);
+    // 기록이 남은 채 할당 시간이 끝나 같은 계정의 다른 일이 그 디바이스를 할당했다 — 남은 기록으로는 반납하지 못한다
+    f.held.clear();
+    await run(['hold', '--udid', 'R1'], { env, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) });
+    await assert.rejects(run(['release'], { env, dir: own }), /HTTP 409 로 답했습니다: 번호표가 다릅니다/);
+    assert.ok(f.held.has('R1'));
+  } finally {
+    f.server.close();
+  }
+});
+
+test('release 는 잡은 기록이 없는 환경값 번호를 반납하지 않는다 · --udid 로 직접 주면 번호표 없이 보낸다', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  try {
+    await run(['hold', '--udid', 'R1'], { env: { PLATFORM_APPIUM_URL: f.url }, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) });
+    await assert.rejects(run(['release'], { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_DEVICE_UDID: 'R1' }, dir: own }), /R1 을 잡은 기록이 없어 놓지 않습니다/);
+    assert.ok(!f.seen.includes('DELETE /api/devices/R1/hold'));
+    await assert.rejects(run(['release', '--udid', 'R1'], { env: { PLATFORM_APPIUM_URL: f.url }, dir: own }), /번호표가 다릅니다/);
+    assert.ok(f.held.has('R1'));
+    // 0.25.0 전에 잡아 번호표 파일이 없는 기록은 번호표 없이 반납한다
+    await fetch(`${f.url.replace(/\/wd\/hub$/, '')}/api/devices/R2/hold`, { method: 'POST', body: JSON.stringify({ minutes: 30 }) });
+    await writeFile(join(own, 'held'), 'R2');
+    await run(['release'], { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_DEVICE_UDID: 'R2' }, dir: own });
+    assert.ok(!f.held.has('R2'));
+  } finally {
+    f.server.close();
+  }
+});
+
+test('사용 시작을 VISION 이 409 로 거절하면 종료 코드 3, 다른 실패는 따로 주지 않는다', async () => {
+  const f = await fakeFarm(game);
+  const env = { PLATFORM_APPIUM_URL: f.url };
+  try {
+    f.held.add('R1');
+    await assert.rejects(run(['hold', '--udid', 'R1'], { env, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) }), (e: Error & { exitCode?: number }) => e.exitCode === REFUSED_EXIT && /번호표가 다른 사용/.test(e.message));
+    await assert.rejects(run(['hold', '--minutes', '45'], { env, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) }), (e: Error & { exitCode?: number }) => e.exitCode === undefined);
+  } finally {
+    f.server.close();
+  }
 });

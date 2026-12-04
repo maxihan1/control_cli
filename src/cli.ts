@@ -1,5 +1,6 @@
 // 명령줄 하나를 받아 세션 파일을 읽고 게임 · 디바이스 팜 · Appium 에 보낸 뒤 찍을 글을 돌려준다
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -255,6 +256,9 @@ export async function run(argv: string[], o: Options): Promise<string> {
   const file = join(o.dir, `${sname}.json`);
   const heldFile = join(o.dir, 'held');
   const heldSessionFile = join(o.dir, 'held-session');
+  // 번호표 — 사용 시작마다 새로 만들어 싣고, release 가 같은 값을 보내야 VISION 이 반납을 받는다(Devicefarm ADR-068).
+  // test_platform 이 held-<글자> 파일을 다른 디바이스 할당 기록으로 읽어서 held- 로 시작하지 않는 이름을 쓴다
+  const ticketFile = join(o.dir, 'ticket');
   const appium = connect(values.url ?? env.PLATFORM_APPIUM_URL ?? 'http://127.0.0.1:4723', values.token ?? env.PLATFORM_APPIUM_TOKEN);
   const farm = farmOf(appium);
   const port = values.port === undefined ? GAME_PORT : Number(values.port);
@@ -302,9 +306,10 @@ export async function run(argv: string[], o: Options): Promise<string> {
     type Held = { held?: { serial?: string; until?: number; sessionId?: string } } | null;
     let v: Held;
     const label = holdLabel(env);
+    const ticket = randomUUID();
     if (!serial && values.pc) {
       // PC 는 VISION 조건 잡기로 — platform 조건이 없으면 VISION 은 폰만 고른다(Devicefarm 안내서 15절).
-      v = (await call(farm, 'POST', '/api/devices/acquire', { minutes, filter: 'platform=windows', ...label })) as Held;
+      v = (await refusable(call(farm, 'POST', '/api/devices/acquire', { minutes, filter: 'platform=windows', ...label, ticket }))) as Held;
       serial = v?.held?.serial;
       if (!serial) throw new Error('VISION 이 잡은 PC 의 serial 을 주지 않았습니다');
     } else {
@@ -312,9 +317,9 @@ export async function run(argv: string[], o: Options): Promise<string> {
       serial ??= await idlePhone(farm);
       // 번호로 잡아도 같은 계정(qahub-runner)의 다른 일이 쓰는 폰은 VISION 이 거절하게 한다. 받아서 반납하면 그 일이 끊긴다 (Devicefarm ADR-066).
       // 내가 이미 잡은 폰을 다시 잡아도 거절된다. 잡은 폰이 살아 있으면 hold 를 다시 부르지 않는다
-      v = (await call(farm, 'POST', `/api/devices/${encodeURIComponent(serial)}/hold`, { minutes, exclusive: true, ...label })) as Held;
+      v = (await refusable(call(farm, 'POST', `/api/devices/${encodeURIComponent(serial)}/hold`, { minutes, exclusive: true, ...label, ticket }))) as Held;
     }
-    await writeFile(heldFile, serial);
+    await Promise.all([writeFile(heldFile, serial), writeFile(ticketFile, ticket)]);
     // PC 녹화는 잡기 동안이라 잡기 id 로 받는다(ADR-061 §3.5) — release 가 받는 주소를 알려 준다.
     if (v?.held?.sessionId) await writeFile(heldSessionFile, v.held.sessionId);
     else await rm(heldSessionFile, { force: true });
@@ -322,15 +327,20 @@ export async function run(argv: string[], o: Options): Promise<string> {
     return `${isPc(serial) ? 'PC' : '폰'} ${serial} 잡음${until}. 다 쓰면 close 뒤 release`;
   }
   if (name === 'release') {
-    const serial = values.udid ?? env.PLATFORM_DEVICE_UDID ?? (await readFile(heldFile, 'utf8').catch(() => '')).trim();
+    const recorded = (await readFile(heldFile, 'utf8').catch(() => '')).trim();
+    const serial = values.udid ?? env.PLATFORM_DEVICE_UDID ?? recorded;
     if (!serial) throw new Error('놓을 폰을 모릅니다 — --udid 로 줍니다');
-    await call(farm, 'DELETE', `/api/devices/${encodeURIComponent(serial)}/hold`);
+    const mine = recorded === serial;
+    // 환경값 번호는 이 실행이 잡은 디바이스라는 보증이 없다. 같은 계정(qahub-runner)의 다른 일이 쓰는 디바이스를 반납하면 그 일이 끊긴다
+    if (!mine && values.udid === undefined) throw new Error(`${serial} 을 잡은 기록이 없어 놓지 않습니다 — 같은 계정의 다른 실행이 쓰는 디바이스일 수 있습니다. 직접 잡은 디바이스가 맞으면 --udid ${serial} 로 놓습니다`);
+    // 기록이 있으면 잡을 때 실은 번호표를 보낸다. 0.25.0 전에 잡은 기록은 번호표 파일이 없어 빼고 보낸다(VISION 도 번호표 없는 사용이다)
+    const ticket = mine ? (await readFile(ticketFile, 'utf8').catch(() => '')).trim() : '';
+    await call(farm, 'DELETE', `/api/devices/${encodeURIComponent(serial)}/hold`, ticket ? { ticket } : undefined);
     // 다른 기기를 --udid 로 놓았으면 잡아 둔 기록은 그대로 둔다.
-    const mine = (await readFile(heldFile, 'utf8').catch(() => '')).trim() === serial;
-    const recorded = mine ? (await readFile(heldSessionFile, 'utf8').catch(() => '')).trim() : '';
-    if (mine) await Promise.all([rm(heldFile, { force: true }), rm(heldSessionFile, { force: true })]);
+    const recording = mine ? (await readFile(heldSessionFile, 'utf8').catch(() => '')).trim() : '';
+    if (mine) await Promise.all([rm(heldFile, { force: true }), rm(heldSessionFile, { force: true }), rm(ticketFile, { force: true })]);
     if (!isPc(serial)) return `폰 ${serial} 놓음 — 팜이 깐 게임 · 데이터를 정리합니다`;
-    return `PC ${serial} 놓음 — VISION 이 켠 게임을 끄고 Unity 데이터를 지웁니다${recorded ? `\n녹화: GET ${farm.base}/api/sessions/${recorded}/artifacts` : ''}`;
+    return `PC ${serial} 놓음 — VISION 이 켠 게임을 끄고 Unity 데이터를 지웁니다${recording ? `\n녹화: GET ${farm.base}/api/sessions/${recording}/artifacts` : ''}`;
   }
 
   if (name === 'open') {
@@ -849,6 +859,13 @@ export async function run(argv: string[], o: Options): Promise<string> {
       throw new Error(`모르는 명령입니다: ${name} — help 로 목록을 봅니다`);
   }
 }
+
+/** 사용 시작을 VISION 이 409 로 거절하면(다른 일이 사용 중 · 번호표가 다른 사용 · 정리 중 · 예약 등) 종료 코드 3 — 아무것도 잡지 않았으니 부른 쪽이 다른 디바이스로 넘어가도 된다 */
+export const REFUSED_EXIT = 3;
+const refusable = (p: Promise<unknown>) =>
+  p.catch((e: unknown) => {
+    throw (e as { status?: number }).status === 409 ? Object.assign(e as Error, { exitCode: REFUSED_EXIT }) : e;
+  });
 
 // VISION 화면에 보일 요청한 사람 · 용도(Devicefarm ADR-065). VISION 이 400 으로 거절할 값은 빼서 표시 때문에 사용 시작이 실패하지 않게 한다.
 function holdLabel(env: Options['env']): { requestedBy?: string; purpose?: string } {

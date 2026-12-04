@@ -28,7 +28,7 @@ export async function call(c: Conn, method: string, path: string, body?: unknown
   if (!res.ok) {
     const e = (v ?? {}) as { message?: string; refused?: string };
     const why = e.message ?? e.refused ?? '';
-    throw new Error(`${c.base} 이 HTTP ${res.status} 로 답했습니다${why === '' ? '' : `: ${why}`}`);
+    throw Object.assign(new Error(`${c.base} 이 HTTP ${res.status} 로 답했습니다${why === '' ? '' : `: ${why}`}`), { status: res.status });
   }
   return v;
 }

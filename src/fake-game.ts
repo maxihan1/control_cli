@@ -961,6 +961,8 @@ export async function fakeFarm(
   game: FakeGame,
 ): Promise<{ url: string; server: Server; held: Set<string>; seen: string[]; state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string; holdBody?: unknown } }> {
   const held = new Set<string>();
+  // 사용마다 시작 요청이 실은 번호표 — 목록에는 안 싣는다
+  const tickets = new Map<string, string | undefined>();
   // Appium 이 세션을 이미 끝냈을 때(쉼 300초 · 잡기 시간 끝) · 기기 목록(부를 때마다 읽는다 — 정리 중 → 빈 폰을 흉내 낸다)
   const state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string; holdBody?: unknown } = {
     sessionGone: false,
@@ -983,17 +985,26 @@ export async function fakeFarm(
       const hold = /^\/api\/devices\/([^/]+)\/hold$/.exec(path);
       if (hold && req.method === 'POST') {
         state.holdBody = JSON.parse(raw);
-        // VISION 처럼 exclusive 면 이미 사용 중인 디바이스는 같은 계정이어도 거절한다 (Devicefarm ADR-066)
-        if ((state.holdBody as { exclusive?: unknown }).exclusive === true && held.has(hold[1])) return send(409, { value: { refused: '이미 사용 중입니다(사용 계정 qahub-runner). exclusive 사용 시작은 같은 계정이 사용 중인 디바이스도 내주지 않습니다' } });
-        return held.add(hold[1]), send(200, { held: { until: Date.now() + 1800_000 } });
+        const { exclusive, ticket } = state.holdBody as { exclusive?: unknown; ticket?: string };
+        // VISION 처럼 exclusive 면 이미 사용 중인 디바이스는 같은 계정이어도 거절한다 (Devicefarm ADR-066) · 번호표가 다른 사용도 거절한다 (ADR-068)
+        if (held.has(hold[1]) && !(ticket !== undefined && tickets.get(hold[1]) === ticket)) {
+          if (ticket !== undefined) return send(409, { value: { refused: '번호표가 다른 사용입니다' } });
+          if (exclusive === true) return send(409, { value: { refused: '이미 사용 중입니다(사용 계정 qahub-runner). exclusive 사용 시작은 같은 계정이 사용 중인 디바이스도 내주지 않습니다' } });
+        }
+        return held.add(hold[1]), tickets.set(hold[1], ticket), send(200, { held: { until: Date.now() + 1800_000 } });
       }
-      if (hold && req.method === 'DELETE') return held.delete(hold[1]), send(200, { released: true });
+      if (hold && req.method === 'DELETE') {
+        // VISION 은 사용을 시작한 요청의 번호표로만 반납한다 (ADR-068)
+        const ticket = raw === '' ? undefined : (JSON.parse(raw) as { ticket?: string }).ticket;
+        if (held.has(hold[1]) && tickets.get(hold[1]) !== ticket) return send(409, { value: { refused: '번호표가 다릅니다. 이 사용을 시작한 요청의 번호표로만 반납 · 연장합니다' } });
+        return held.delete(hold[1]), tickets.delete(hold[1]), send(200, { released: true });
+      }
       // VISION 윈도우 PC(ADR-061) — platform=windows 조건 잡기 · zip 깔기 · 켜기 · 끄기. 잡기 답에 녹화 id 가 온다
       if (path === '/api/devices/acquire' && req.method === 'POST') {
-        const want = JSON.parse(raw) as { filter?: string };
+        const want = JSON.parse(raw) as { filter?: string; ticket?: string };
         state.holdBody = want;
         if (want.filter !== 'platform=windows') return send(409, { refused: '빈 기기가 없습니다' });
-        return held.add('pc-pc1'), send(200, { held: { serial: 'pc-pc1', until: Date.now() + 1800_000, sessionId: 'hold-1' } });
+        return held.add('pc-pc1'), tickets.set('pc-pc1', want.ticket), send(200, { held: { serial: 'pc-pc1', until: Date.now() + 1800_000, sessionId: 'hold-1' } });
       }
       const pc = /^\/api\/devices\/([^/]+)\/(install|launch|stop)$/.exec(path);
       if (pc && req.method === 'POST') {
