@@ -256,7 +256,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
   const file = join(o.dir, `${sname}.json`);
   const heldFile = join(o.dir, 'held');
   const heldSessionFile = join(o.dir, 'held-session');
-  // 번호표 — 사용 시작마다 새로 만들어 싣고, release 가 같은 값을 보내야 VISION 이 반납을 받는다(Devicefarm ADR-068).
+  // 번호표. 사용 시작마다 새로 만들어 싣고, release 가 같은 값을 보내야 VISION 이 반납을 받는다(Devicefarm ADR-068).
   // test_platform 이 held-<글자> 파일을 다른 디바이스 할당 기록으로 읽어서 held- 로 시작하지 않는 이름을 쓴다
   const ticketFile = join(o.dir, 'ticket');
   const appium = connect(values.url ?? env.PLATFORM_APPIUM_URL ?? 'http://127.0.0.1:4723', values.token ?? env.PLATFORM_APPIUM_TOKEN);
@@ -319,7 +319,9 @@ export async function run(argv: string[], o: Options): Promise<string> {
       // 내가 이미 잡은 폰을 다시 잡아도 거절된다. 잡은 폰이 살아 있으면 hold 를 다시 부르지 않는다
       v = (await refusable(call(farm, 'POST', `/api/devices/${encodeURIComponent(serial)}/hold`, { minutes, exclusive: true, ...label, ticket }))) as Held;
     }
-    await Promise.all([writeFile(heldFile, serial), writeFile(ticketFile, ticket)]);
+    // 번호표를 먼저 쓴다. held 만 새 값이고 번호표가 앞 할당 것으로 남으면 release 가 틀린 번호표를 보낸다
+    await writeFile(ticketFile, ticket);
+    await writeFile(heldFile, serial);
     // PC 녹화는 잡기 동안이라 잡기 id 로 받는다(ADR-061 §3.5) — release 가 받는 주소를 알려 준다.
     if (v?.held?.sessionId) await writeFile(heldSessionFile, v.held.sessionId);
     else await rm(heldSessionFile, { force: true });
@@ -328,17 +330,24 @@ export async function run(argv: string[], o: Options): Promise<string> {
   }
   if (name === 'release') {
     const recorded = (await readFile(heldFile, 'utf8').catch(() => '')).trim();
-    const serial = values.udid ?? env.PLATFORM_DEVICE_UDID ?? recorded;
-    if (!serial) throw new Error('놓을 폰을 모릅니다 — --udid 로 줍니다');
+    // 환경값 번호는 보지 않는다. 이 실행이 할당했다는 보증이 없어, 같은 계정(qahub-runner)의 다른 일이 쓰는 디바이스를 반납하면 그 일이 끊긴다
+    const serial = values.udid ?? recorded;
+    if (!serial) throw new Error(env.PLATFORM_DEVICE_UDID ? `${env.PLATFORM_DEVICE_UDID} 을 잡은 기록이 없어 놓지 않습니다. 같은 계정의 다른 실행이 쓰는 디바이스일 수 있습니다` : '놓을 폰을 모릅니다 — --udid 로 줍니다');
     const mine = recorded === serial;
-    // 환경값 번호는 이 실행이 잡은 디바이스라는 보증이 없다. 같은 계정(qahub-runner)의 다른 일이 쓰는 디바이스를 반납하면 그 일이 끊긴다
-    if (!mine && values.udid === undefined) throw new Error(`${serial} 을 잡은 기록이 없어 놓지 않습니다 — 같은 계정의 다른 실행이 쓰는 디바이스일 수 있습니다. 직접 잡은 디바이스가 맞으면 --udid ${serial} 로 놓습니다`);
     // 기록이 있으면 잡을 때 실은 번호표를 보낸다. 0.25.0 전에 잡은 기록은 번호표 파일이 없어 빼고 보낸다(VISION 도 번호표 없는 사용이다)
     const ticket = mine ? (await readFile(ticketFile, 'utf8').catch(() => '')).trim() : '';
-    await call(farm, 'DELETE', `/api/devices/${encodeURIComponent(serial)}/hold`, ticket ? { ticket } : undefined);
-    // 다른 기기를 --udid 로 놓았으면 잡아 둔 기록은 그대로 둔다.
     const recording = mine ? (await readFile(heldSessionFile, 'utf8').catch(() => '')).trim() : '';
-    if (mine) await Promise.all([rm(heldFile, { force: true }), rm(heldSessionFile, { force: true }), rm(ticketFile, { force: true })]);
+    const forget = () => Promise.all([rm(heldFile, { force: true }), rm(heldSessionFile, { force: true }), rm(ticketFile, { force: true })]);
+    try {
+      await call(farm, 'DELETE', `/api/devices/${encodeURIComponent(serial)}/hold`, ticket ? { ticket } : undefined);
+    } catch (e) {
+      // 기록의 할당은 이미 풀렸다(시간이 지났거나 다른 일이 새로 할당). 기록을 남기면 open 이 다른 일의 디바이스에 게임을 설치한다
+      if (!mine || (e as { status?: number }).status !== 409) throw e;
+      await forget();
+      throw new Error(`${(e as Error).message}. 할당이 이미 풀려 할당 기록을 지웠습니다`);
+    }
+    // 다른 기기를 --udid 로 놓았으면 잡아 둔 기록은 그대로 둔다.
+    if (mine) await forget();
     if (!isPc(serial)) return `폰 ${serial} 놓음 — 팜이 깐 게임 · 데이터를 정리합니다`;
     return `PC ${serial} 놓음 — VISION 이 켠 게임을 끄고 Unity 데이터를 지웁니다${recording ? `\n녹화: GET ${farm.base}/api/sessions/${recording}/artifacts` : ''}`;
   }
@@ -860,7 +869,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
   }
 }
 
-/** 사용 시작을 VISION 이 409 로 거절하면(다른 일이 사용 중 · 번호표가 다른 사용 · 정리 중 · 예약 등) 종료 코드 3 — 아무것도 잡지 않았으니 부른 쪽이 다른 디바이스로 넘어가도 된다 */
+/** 사용 시작을 VISION 이 409 로 거절하면(다른 일이 사용 중 · 번호표가 다른 사용 · 정리 중 · 예약 등) 종료 코드 3. 아무것도 잡지 않았으니 부른 쪽이 다른 디바이스로 넘어가도 된다. 빈 폰이 없는 것 같은 다른 실패는 1 이다 */
 export const REFUSED_EXIT = 3;
 const refusable = (p: Promise<unknown>) =>
   p.catch((e: unknown) => {

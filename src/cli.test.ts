@@ -740,17 +740,19 @@ test('hold 는 사용 시작마다 번호표를 새로 싣고 ticket 파일에 �
     await assert.rejects(readFile(join(own, 'ticket')), /ENOENT/);
     await run(['hold'], { env, dir: own });
     assert.notEqual((f.state.holdBody as { ticket: string }).ticket, first);
-    // 기록이 남은 채 할당 시간이 끝나 같은 계정의 다른 일이 그 디바이스를 할당했다 — 남은 기록으로는 반납하지 못한다
+    // 기록이 남은 채 할당 시간이 끝나 같은 계정의 다른 일이 그 디바이스를 할당했다. 남은 기록으로는 반납하지 못하고 풀린 기록은 지운다
     f.held.clear();
     await run(['hold', '--udid', 'R1'], { env, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) });
-    await assert.rejects(run(['release'], { env, dir: own }), /HTTP 409 로 답했습니다: 번호표가 다릅니다/);
+    await assert.rejects(run(['release'], { env, dir: own }), /HTTP 409 로 답했습니다: 번호표가 다릅니다.*\. 할당이 이미 풀려 할당 기록을 지웠습니다/);
     assert.ok(f.held.has('R1'));
+    await assert.rejects(readFile(join(own, 'held')), /ENOENT/);
+    await assert.rejects(readFile(join(own, 'ticket')), /ENOENT/);
   } finally {
     f.server.close();
   }
 });
 
-test('release 는 잡은 기록이 없는 환경값 번호를 반납하지 않는다 · --udid 로 직접 주면 번호표 없이 보낸다', async () => {
+test('release 는 환경값 번호가 아니라 잡은 기록의 디바이스를 반납한다 · --udid 로 직접 주면 번호표 없이 보낸다', async () => {
   const f = await fakeFarm(game);
   const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
   try {
@@ -759,10 +761,14 @@ test('release 는 잡은 기록이 없는 환경값 번호를 반납하지 않�
     assert.ok(!f.seen.includes('DELETE /api/devices/R1/hold'));
     await assert.rejects(run(['release', '--udid', 'R1'], { env: { PLATFORM_APPIUM_URL: f.url }, dir: own }), /번호표가 다릅니다/);
     assert.ok(f.held.has('R1'));
+    // 환경값이 다른 번호여도 잡은 기록의 디바이스를 반납한다
+    await run(['hold', '--udid', 'R3'], { env: { PLATFORM_APPIUM_URL: f.url }, dir: own });
+    assert.match(await run(['release'], { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_DEVICE_UDID: 'R1' }, dir: own }), /폰 R3 놓음/);
+    assert.ok(f.held.has('R1') && !f.held.has('R3'));
     // 0.25.0 전에 잡아 번호표 파일이 없는 기록은 번호표 없이 반납한다
     await fetch(`${f.url.replace(/\/wd\/hub$/, '')}/api/devices/R2/hold`, { method: 'POST', body: JSON.stringify({ minutes: 30 }) });
     await writeFile(join(own, 'held'), 'R2');
-    await run(['release'], { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_DEVICE_UDID: 'R2' }, dir: own });
+    await run(['release'], { env: { PLATFORM_APPIUM_URL: f.url }, dir: own });
     assert.ok(!f.held.has('R2'));
   } finally {
     f.server.close();
@@ -775,7 +781,8 @@ test('사용 시작을 VISION 이 409 로 거절하면 종료 코드 3, 다른 �
   try {
     f.held.add('R1');
     await assert.rejects(run(['hold', '--udid', 'R1'], { env, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) }), (e: Error & { exitCode?: number }) => e.exitCode === REFUSED_EXIT && /번호표가 다른 사용/.test(e.message));
-    await assert.rejects(run(['hold', '--minutes', '45'], { env, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) }), (e: Error & { exitCode?: number }) => e.exitCode === undefined);
+    // VISION 이 답하지 않는 실패(연결 끊김)도 3 이 아니다
+    await assert.rejects(run(['hold', '--udid', 'R1'], { env: { PLATFORM_APPIUM_URL: 'http://127.0.0.1:9/wd/hub' }, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) }), (e: Error & { exitCode?: number }) => e.exitCode === undefined);
   } finally {
     f.server.close();
   }

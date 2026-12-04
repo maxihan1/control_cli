@@ -92,8 +92,9 @@ npx control-cli click e3                          # Ran: await game.click('Login
 npx control-cli wait e5 --text 아이디는           # Ran: await game.waitFor('StatusText', { text: '아이디는' })
 npx control-cli close                             # Appium 세션을 닫는다
 npx control-cli release                           # 폰을 놓는다 — 팜이 깐 게임 · 데이터를 지운다
-# release 는 잡은 기록(.control-cli/held · ticket)의 번호표를 실어 보낸다. 할당 시간이 끝나 다른 일이 그 폰을 잡았으면 VISION 이 409 로 거절해 그 일이 끊기지 않는다
-# PLATFORM_DEVICE_UDID 번호에 잡은 기록이 없으면 반납하지 않는다. 직접 잡은 폰이 맞으면 --udid 로 준다(번호표 없이 보낸다)
+# release 는 잡은 기록(.control-cli/held · ticket)의 폰을 그 번호표로 놓는다. PLATFORM_DEVICE_UDID 는 보지 않는다(같은 계정의 다른 일이 쓰는 폰일 수 있다)
+# 할당 시간이 지나 다른 일이 그 폰을 잡았으면 VISION 이 409 로 거절해 그 일이 끊기지 않고, release 는 풀린 할당 기록을 지운다
+# --udid 는 번호표 없이 보낸다. 번호표 없는 사용(0.25.0 전 · 원격 화면)만 놓이고, 다른 폴더에서 hold 한 폰은 409 다
 ```
 
 화면 파일 한 줄이 오브젝트 하나다. 글자 · 버튼이 아니고 갈림길도 아닌 외길 오브젝트는 빠진다. ref 는 마지막 화면에서만 쓴다.
