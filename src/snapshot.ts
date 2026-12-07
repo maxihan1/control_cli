@@ -14,7 +14,7 @@ export interface Entry {
 }
 
 const leaf = (n: Node) => n.text !== undefined || n.kind !== undefined;
-const keeps = (n: Node): boolean => leaf(n) || (n.children ?? []).some(keeps);
+export const keeps = (n: Node): boolean => leaf(n) || (n.children ?? []).some(keeps);
 
 // 트리는 켜진 오브젝트 전부라 이름 개수가 SDK 의 이름 찾기와 같은 셈이다.
 export function flatten(tree: Node[]): Entry[] {
