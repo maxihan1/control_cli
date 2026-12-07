@@ -959,16 +959,17 @@ export interface FakeDevice {
 
 export async function fakeFarm(
   game: FakeGame,
-): Promise<{ url: string; server: Server; held: Set<string>; seen: string[]; state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string; holdBody?: unknown } }> {
+): Promise<{ url: string; server: Server; held: Set<string>; seen: string[]; state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string; holdBody?: unknown; uiCheckBody?: unknown } }> {
   const held = new Set<string>();
   // 사용마다 시작 요청이 실은 번호표 — 목록에는 안 싣는다
   const tickets = new Map<string, string | undefined>();
   // Appium 이 세션을 이미 끝냈을 때(쉼 300초 · 잡기 시간 끝) · 기기 목록(부를 때마다 읽는다 — 정리 중 → 빈 폰을 흉내 낸다)
-  const state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string; holdBody?: unknown } = {
+  const state: { sessionGone: boolean; devices: () => FakeDevice[]; zip?: { type?: string; bytes: Buffer }; launched?: string; holdBody?: unknown; uiCheckBody?: unknown } = {
     sessionGone: false,
     devices: (): FakeDevice[] => [{ serial: 'R1', state: 'IDLE', detail: 'ready' }],
   };
   const seen: string[] = [];
+  let uiChecks = 0;
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -1013,6 +1014,15 @@ export async function fakeFarm(
         if (pc[2] === 'install') return (state.zip = { type: req.headers['content-type'], bytes: body }), send(200, { value: { installed: true, game: 'BossRoom' } });
         if (pc[2] === 'launch') return (state.launched = (JSON.parse(raw) as { game: string }).game), send(200, { value: { pid: 4321 } });
         return (state.launched = undefined), send(200, { value: { stopped: true } });
+      }
+      // PC 게임 화면 UI 점검(ADR-070) — 켤 때마다 새 번호, 사용 중인 사람만 켠다. 끄기는 사용 확인 없이 200
+      const check = /^\/api\/devices\/([^/]+)\/ui-check$/.exec(path);
+      if (check && req.method === 'POST') {
+        const { on } = (state.uiCheckBody = JSON.parse(raw)) as { on?: unknown };
+        if (typeof on !== 'boolean') return send(400, { value: { error: 'invalid argument', message: 'on 은 true 나 false 입니다' } });
+        if (!on) return send(200, { value: {} });
+        if (!held.has(check[1])) return send(409, { value: { error: 'invalid argument', message: '내가 사용 중인 디바이스가 아닙니다' } });
+        return send(200, { value: { sessionId: `uicheck-${++uiChecks}` } });
       }
       const g = /^\/api\/devices\/([^/]+)\/game$/.exec(path);
       if (g) {

@@ -298,6 +298,13 @@ test('VISION 윈도우 PC — 조건 잡기 → zip 깔기 · 켜기 → 명령 
     assert.equal(f.state.launched, 'BossRoom');
     assert.ok(!f.seen.includes('POST /wd/hub/session'));
     assert.match(await pc('click', 'LoginButton'), /^Ran: await game\.click\('LoginButton'\)/);
+    // UI 점검은 켤 때마다 새 sessionId 를 받고, 끄면 그 번호로 결과를 받는다(Devicefarm 안내서 15절 · ADR-070)
+    assert.match(await pc('ui-check', 'on'), /PC pc-pc1 UI 점검 켬\n결과: GET .*\/api\/sessions\/uicheck-1\/artifacts\/ui-check\.json/);
+    assert.match(await pc('ui-check', 'on'), /uicheck-2/);
+    assert.deepEqual(f.state.uiCheckBody, { on: true });
+    assert.match(await pc('ui-check', 'off'), /PC pc-pc1 UI 점검 끔/);
+    assert.deepEqual(f.state.uiCheckBody, { on: false });
+    await assert.rejects(pc('ui-check', 'maybe'), /ui-check on\|off/);
     assert.match(await pc('close'), /세션 default 닫음 — 게임 BossRoom 을 껐습니다 — PC 는 아직 잡혀 있습니다/);
     assert.equal(f.state.launched, undefined);
     // 사람이 깐 게임은 목록 이름으로 켠다 — 깔지 않는다
@@ -308,6 +315,9 @@ test('VISION 윈도우 PC — 조건 잡기 → zip 깔기 · 켜기 → 명령 
     await pc('close');
     assert.match(await pc('release'), /PC pc-pc1 놓음 — VISION 이 켠 게임을 끄고 Unity 데이터를 지웁니다\n녹화: GET .*\/api\/sessions\/hold-1\/artifacts/);
     assert.ok(f.seen.includes('DELETE /api/devices/pc-pc1/hold'));
+    // 놓은 뒤에는 잡은 기록이 없다 · 남의 PC 는 VISION 이 409 로 거절한다
+    await assert.rejects(pc('ui-check', 'on'), /잡은 PC 가 없습니다/);
+    await assert.rejects(pc('ui-check', 'on', '--udid', 'pc-pc1'), /HTTP 409/);
   } finally {
     f.server.close();
   }

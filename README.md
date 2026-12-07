@@ -118,11 +118,15 @@ npx control-cli release                           # 폰을 놓는다 — 팜이 
 npx control-cli hold --pc --minutes 30            # 빈 PC 하나를 잡는다(--udid pc-pc1 로 고를 수도)
 npx control-cli open --app ./BossRoom.zip         # 빌드 zip(맨 위나 한 폴더 아래에 exe 하나)을 VISION 이 깔고 켠다 — 게임이 답할 때까지 기다린다
 npx control-cli open --app BossRoomQA             # 이미 깔린 게임(VISION 게임 목록의 이름)은 깔지 않고 켠다
+npx control-cli ui-check on                       # 게임 화면 UI 점검을 켠다 — 결과 받는 주소(…/api/sessions/uicheck-…/artifacts/ui-check.json)를 알려 준다
+npx control-cli ui-check off                      # 점검을 끝낸다(release · 다시 켜기도 끝낸다). AI 점검이 끝나면 status 가 checking 이 아니다
 npx control-cli close                             # VISION 이 켠 게임을 끈다
 npx control-cli release                           # PC 를 놓는다 — VISION 이 Unity 저장 데이터를 지우고, 녹화(video-N.mp4 · game.log) 받는 주소를 알려 준다
 ```
 
 명령 · 스크린샷은 폰과 같은 게임 명령 주소로 가고 스크린샷은 게임(SDK)이 찍는다. VISION 이 Unity 게임을 창 모드 전체화면으로 켠다. 깐 빌드는 놓아도 PC 에 남고, 같은 게임의 새 zip 은 덮어쓴다. `PLATFORM_APP`(APK 주소)은 PC 에 쓰지 않는다.
+
+UI 점검이 켜진 동안 VISION 이 `tap` · `click` · `drag` · `type` · `key` · `key-down` · `key-up` · `pointer` · `scroll` 직전에 게임 SDK(0.5.0 이상)로 화면을 찍는다. 잡은 사람만 켤 수 있다(남의 PC 는 409). 결과 꼴은 폰 UI 점검과 같다(400장 상한 · `capped`). 라이브러리는 `pcUiCheckOn(farm, serial)` 이 sessionId 를 돌려주고 `pcUiCheckOff(farm, serial)` 가 끝낸다(Devicefarm 안내서 15절 · ADR-070).
 
 ### 루프 — USB
 
