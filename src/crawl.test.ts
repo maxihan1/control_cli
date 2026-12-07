@@ -122,3 +122,45 @@ test('줄인 목록에서 빠진 중간 오브젝트도 줄마다 붙은 주소�
   assert.ok(!text.includes('- Frame') && !text.includes('- Body'), text);
   assert.match(text, /- Button OkButton \[주소=OkButton\]\n {4}- Text Text "확인" \[주소=\/Canvas\/Popup\/Frame\/Body\/OkButton\/Text\]\n/);
 });
+
+test('글자도 버튼도 없는 새 오브젝트(로직 · 강조 그림)는 창으로 적지 않고, 되돌릴 때 사라지길 기다리지도 않는다', async () => {
+  const canvas = node('Canvas', {}, []);
+  const popup: FakeNode = node('Popup', {}, [node('Title', { text: '설정' })]);
+  popup.children!.push(button('CloseButton', '닫기', () => void canvas.children!.splice(canvas.children!.indexOf(popup), 1)));
+  const fake = new FakeGame([canvas]);
+  canvas.children!.push(button('OpenButton', '열기', () => {
+    canvas.children!.push(popup, node('Hover', {}, [node('Glow')]));
+    fake.roots.push(node('PersistentPlayer0'), node('WindZone'));
+  }));
+  const out = await mkdtemp(join(tmpdir(), 'crawl-'));
+  assert.match(await crawl(gameOf(fake), { out, exclude: [] }), /- 창 2개 · 누른 버튼 1개 · \d+초\n- 멈춘 까닭: 끝까지 훑음/);
+  const list = JSON.parse(await readFile(join(out, 'list.json'), 'utf8')) as WindowRecord[];
+  assert.deepEqual(list.map((r) => r.주소), ['scene:Boot', '/Canvas/Popup']);
+});
+
+test('장면이 바뀌면 새 장면 뿌리를 앞 장면의 창으로 적지 않고 scene:<새 장면> 한 줄로 남긴 뒤 돌아온다', async () => {
+  const menu = [node('MainMenu UI Canvas', {}, [])];
+  const fake = new FakeGame(menu, 'MainMenu');
+  const select = [
+    node('CharSelectLocal UI Canvas', {}, [node('Title', { text: '캐릭터 선택' }), button('SelectButton', '고르기')]),
+    node('Characters', {}, [node('Cat', { text: '고양이' })]),
+  ];
+  menu[0].children!.push(button('QuickStart', '빠른시작', () => void Object.assign(fake, { roots: select, scene: 'CharSelectLocal' })));
+  const out = await mkdtemp(join(tmpdir(), 'crawl-'));
+  const summary = await crawl(gameOf(fake), { back: async () => Object.assign(fake, { roots: menu, scene: 'MainMenu' }), out, exclude: [] });
+  assert.match(summary, /- 창 2개 · 누른 버튼 1개 · \d+초\n- 멈춘 까닭: 끝까지 훑음/);
+  const list = JSON.parse(await readFile(join(out, 'list.json'), 'utf8')) as WindowRecord[];
+  assert.deepEqual(
+    list.map((r) => [r.주소, r.이름, r.틀, r.연곳 && `${r.연곳.창} ${r.연곳.버튼} ${r.연곳.글자}`]),
+    [
+      ['scene:MainMenu', 'MainMenu', 'scene:MainMenu', null],
+      ['scene:CharSelectLocal', 'CharSelectLocal', 'scene:CharSelectLocal', 'scene:MainMenu QuickStart 빠른시작'],
+    ],
+  );
+  const text = await readFile(join(out, '002.yml'), 'utf8');
+  assert.match(text, /^# scene:CharSelectLocal\n# 연 곳: scene:MainMenu 의 QuickStart 「빠른시작」\n/);
+  assert.match(text, /- Text Cat "고양이"/);
+  // 새 장면 안은 누르지 않고 앞 장면으로 돌아왔다
+  assert.ok(!fake.clicks.some((p) => p.includes('SelectButton')));
+  assert.equal(fake.scene, 'MainMenu');
+});

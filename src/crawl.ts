@@ -4,7 +4,7 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { SETTLE, settled, type Game, type TreeReply } from './game.js';
-import { flatten, line, type Entry } from './snapshot.js';
+import { flatten, keeps, line, type Entry } from './snapshot.js';
 
 // 숫자의 정본은 여기다(게임 명세 「창 훑기」 상한 — 작성 30분 예산 안)
 export const CRAWL = { maxWindows: 60, minutes: 10 };
@@ -134,22 +134,30 @@ export async function crawl(game: Game, o: CrawlOptions): Promise<string> {
       if (records.length >= maxWindows) stop ||= `창 상한 ${maxWindows}개`;
       if (Date.now() >= deadline) stop ||= `시간 상한 ${minutes}분`;
       if (stop) return;
-      const beforeEntries = flatten((await game.tree()).tree);
+      const beforeReply = await game.tree();
+      const beforeEntries = flatten(beforeReply.tree);
       const before = new Set(beforeEntries.map((e) => e.path));
       // 앞 버튼이 화면을 바꿨으면 이 버튼은 이제 없다.
       if (!before.has(b.path)) continue;
       await game.click(b.path);
       pressed++;
-      const after = flatten((await settled(game)).tree);
+      const reply = await settled(game);
+      const after = flatten(reply.tree);
       // 창 안에서 바뀐 부분(탭 내용)은 창의 일부라 닫지 않는다 — 창 밖에 새로 뜬 것만 닫는다.
-      const roots = opened(before, after);
-      if (roots.length === 0) continue;
+      const added = opened(before, after);
+      if (added.length === 0) continue;
+      // 글자도 버튼도 없는 것(로직 오브젝트 · 강조 그림)은 화면이 아니다 — 창으로 적지 않고 닫히길 기다리지도 않는다(snapshot 줄인 목록과 같은 기준).
+      const roots = added.filter((e) => keeps(e.node));
       const popups = scope === null ? roots : roots.filter((r) => !under(r.path, scope));
       // 화면이 통째로 바뀌었으면(앞 창이 사라짐) 되돌린 뒤 돌아와야 할 것들
       const now = new Set(after.map((e) => e.path));
       const lost = beforeEntries.filter((e) => !now.has(e.path) && (parentOf(e.path) === '' || now.has(parentOf(e.path))) && (scope === null || !under(e.path, scope))).map((e) => e.path);
       const via = { 창: from, 버튼: b.address, 글자: label(b, beforeEntries) };
-      for (const r of roots) {
+      // 장면이 바뀌었으면 새 뿌리는 앞 장면의 창이 아니다 — 새 장면 첫 화면을 scene:<새 장면> 한 줄로 남기고, 그 안은 누르지 않고 되돌린다.
+      if (reply.scene !== beforeReply.scene) {
+        const key = `scene:${reply.scene}`;
+        if (!frames.has(key) && records.length < maxWindows) await record(key, reply.scene, after, via, '');
+      } else for (const r of roots) {
         if (frames.has(frame(r.path)) || records.length >= maxWindows) continue;
         const sub = after.filter((e) => under(e.path, r.path));
         const title = sub.find((e) => /title|제목/i.test(e.node.name) && e.node.text)?.node.text ?? r.node.name;
