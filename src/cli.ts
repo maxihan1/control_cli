@@ -22,7 +22,7 @@ import { exportTest, FILES, LANGS, replay, steps, type Lang } from './recorder.j
 import { relay, RELAY_PORT, type GameInfo } from './relay.js';
 import { snapshot } from './snapshot.js';
 import { phone } from './usbmux.js';
-import { isPc, pcInstall, pcLaunch, pcStop } from './vision.js';
+import { isPc, pcInstall, pcLaunch, pcStop, pcUiCheckOff, pcUiCheckOn } from './vision.js';
 
 interface Session {
   /** pc 는 내 컴퓨터에서 도는 게임(Windows · macOS 빌드), ios 는 USB iPhone(usbmuxd)에 바로 붙는다, relay 는 이미 켜진 게임이 relay 에 걸어 왔다 */
@@ -119,6 +119,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   crawl [--max ${CRAWL.maxWindows}] [--minutes ${CRAWL.minutes}] [--exclude <정규식>]… [--out <폴더>]   창 훑기
   close                                            Appium 세션을 닫는다
   release [--udid <serial>]                        폰 · PC 를 놓는다 — 팜이 깐 게임 · 데이터를 지운다(PC 는 녹화 받는 주소도)
+  ui-check on|off [--udid <serial>]                잡은 PC 의 게임 화면 UI 점검 — 켜진 동안 누르기 · 키 · 포인터 · 스크롤 직전에 VISION 이 찍고, 끝나면 AI 가 ui-check.json 에 의심을 적는다
   instrument <Unity · Godot 프로젝트 폴더> [--ref <커밋>] [--relay <주소>]  QA 빌드에 SDK 를 넣는다 — relay 주소를 주면 게임이 그리로 건다(Godot 는 이 CLI 에 실린 SDK · --ref 없음)
 
 주소는 오브젝트 이름(하나뿐일 때) · /Canvas/Panel/Slot[2] 경로 · //*[@tag=Player] · //*[contains(@name,Slot)] · //*[@text=OK]/.. 선택자(AltTester PATH 꼴).
@@ -350,6 +351,16 @@ export async function run(argv: string[], o: Options): Promise<string> {
     if (mine) await forget();
     if (!isPc(serial)) return `폰 ${serial} 놓음 — 팜이 깐 게임 · 데이터를 정리합니다`;
     return `PC ${serial} 놓음 — VISION 이 켠 게임을 끄고 Unity 데이터를 지웁니다${recording ? `\n녹화: GET ${farm.base}/api/sessions/${recording}/artifacts` : ''}`;
+  }
+  if (name === 'ui-check') {
+    const on = args[0];
+    if (args.length !== 1 || (on !== 'on' && on !== 'off')) throw new Error('ui-check on|off [--udid <serial>] 꼴이어야 합니다');
+    // 사용 중인 사람만 켠다 — 남의 PC 면 VISION 이 409 로 거절한다
+    const serial = values.udid ?? (await readFile(heldFile, 'utf8').catch(() => '')).trim();
+    if (!serial) throw new Error('잡은 PC 가 없습니다 — hold --pc 부터 합니다');
+    if (on === 'off') return await pcUiCheckOff(farm, serial), `PC ${serial} UI 점검 끔 — AI 점검이 끝나면 켤 때 받은 주소의 status 가 checking 이 아닙니다`;
+    const id = await pcUiCheckOn(farm, serial);
+    return `PC ${serial} UI 점검 켬\n결과: GET ${farm.base}/api/sessions/${id}/artifacts/ui-check.json (끄기 · release · 다시 켜기에서 끝납니다)`;
   }
 
   if (name === 'open') {

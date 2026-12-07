@@ -38,3 +38,15 @@ export async function pcStop(farm: Conn, serial: string): Promise<boolean> {
   const v = (await call(farm, 'POST', at(serial, 'stop'), {})) as { stopped?: boolean } | null;
   return v?.stopped === true;
 }
+
+/** 게임 화면 UI 점검을 켠다(Devicefarm ADR-070). 켜진 동안 VISION 이 누르기 · 키 · 포인터 · 스크롤 직전에 SDK 로 찍는다. 다시 켜면 앞 점검이 끝나고 새 번호다 */
+export async function pcUiCheckOn(farm: Conn, serial: string): Promise<string> {
+  const v = (await call(farm, 'POST', at(serial, 'ui-check'), { on: true })) as { sessionId?: string } | null;
+  if (!v?.sessionId) throw new Error('VISION 이 UI 점검 세션 번호를 주지 않았습니다');
+  return v.sessionId;
+}
+
+/** 켜진 점검을 끝낸다. 켜진 것이 없어도(반납이 이미 끝냈어도) 된다. 결과는 켤 때 받은 번호의 ui-check.json */
+export async function pcUiCheckOff(farm: Conn, serial: string): Promise<void> {
+  await call(farm, 'POST', at(serial, 'ui-check'), { on: false });
+}
