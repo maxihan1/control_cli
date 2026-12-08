@@ -40,7 +40,7 @@ namespace ControlCli
             "rect", "nested", "keys",
         };
         // sdk/unity/package.json 의 version 과 같다(src/protocol.test.ts 가 본다).
-        public const string SdkVersion = "0.19.0";
+        public const string SdkVersion = "0.20.0";
 
         private sealed class Request
         {

@@ -6,6 +6,8 @@ export interface Node {
   text?: string;
   kind?: string;
   interactable?: boolean;
+  /** 화면에 보이나 — 켜졌지만 투명 · 화면 밖 · 크기 0 인 창은 false(Unity SDK 0.20.0). 옛 SDK · Godot 는 없다 */
+  visible?: boolean;
   children?: Node[];
 }
 
