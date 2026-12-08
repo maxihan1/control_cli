@@ -82,6 +82,7 @@ namespace ControlCli
             if (text != null) sb.Append(",\"text\":").Append(Json.Str(text));
             var kind = KindOf(item);
             if (kind != null) sb.Append(",\"kind\":").Append(Json.Str(kind)).Append(",\"interactable\":").Append(Interactable(item) ? "true" : "false");
+            sb.Append(",\"visible\":").Append(Visible(item) ? "true" : "false");
             var children = ChildrenOf(item);
             if (children.Count > 0)
             {
@@ -124,6 +125,38 @@ namespace ControlCli
 #if CONTROL_CLI_UITK
         private static bool Shown(VisualElement ve) => ve.visible && ve.resolvedStyle.display != DisplayStyle.None;
 #endif
+
+        // 켜졌지만 안 보이는 창을 가린다. 투명(CanvasGroup 투명도를 곱해 0.01 이하) · 그리는 Canvas 꺼짐 · 화면과 안 겹침 · 크기 0 이면 false.
+        // 3D 오브젝트는 화면 자리를 안 본다. UI Toolkit 요소는 숨은 것을 이미 빼서 화면 자리만 본다.
+        private static bool Visible(Item item)
+        {
+#if CONTROL_CLI_UITK
+            if (item.Ve != null) return OnScreen(UiToolkit.ScreenRect(item.Ve));
+#endif
+            var t = item.Go.transform;
+            var scale = t.lossyScale;
+            if (scale.x == 0 || scale.y == 0) return false;
+            var alpha = 1f;
+            var canvasSeen = false;
+            var groups = true;
+            for (var x = t; x != null; x = x.parent)
+            {
+                // 가장 가까운 Canvas 가 그린다. 그 위 Canvas 는 안 본다.
+                if (!canvasSeen && x.TryGetComponent(out Canvas canvas))
+                {
+                    if (!canvas.enabled) return false;
+                    canvasSeen = true;
+                }
+                if (groups && x.TryGetComponent(out CanvasGroup group) && group.enabled)
+                {
+                    alpha *= group.alpha;
+                    groups = !group.ignoreParentGroups;
+                }
+            }
+            return alpha > 0.01f && OnScreen(ScreenRect(item.Go));
+        }
+
+        private static bool OnScreen(Rect? rect) => rect == null || rect.Value.Overlaps(new Rect(0, 0, Screen.width, Screen.height));
 
         // 줄(뿌리 → 그것)이 다 켜졌나 — inactive 로 찾은 것은 find 답에 active:false 로 알린다.
         public static bool Active(List<Item> trail)
