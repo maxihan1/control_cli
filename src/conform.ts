@@ -1,5 +1,5 @@
 // 표준 화면에 정해진 차례로 명령을 보내 기대값과 견준다 — 엔진마다 같은 표준 화면이면 같은 결과가 나와야 한다(docs/roadmap/plan.md 「적합성 검사」)
-import { WAIT, type Game, type GameEvent, type PingReply } from './game.js';
+import { WAIT, type Game, type GameEvent, type Node, type PingReply } from './game.js';
 
 // 테스트가 줄일 수 있게 묶어 둔다 — 실기기에서 누른 뒤 글자가 바뀌기까지 1초 안팎이다. holdS · dragS · keyS 는 C 줄이 보내는 시간(가짜는 기다리지 않아 테스트는 작게).
 // dragS · keyS 는 duration 을 무시해도 걸리는 바닥보다 길어야 한다 — via 끌기는 마디 둘 × 10프레임(30fps 0.67초), 키는 한 프레임, 둘 다 왕복이 더해진다.
@@ -11,7 +11,7 @@ interface Step {
   label: string;
   /** 게임 밖 길 — conform 을 부른 쪽이 주지 않으면 미실행 */
   needs?: keyof ConformHooks;
-  /** 이 UI 갈래가 있는 표준 화면에서만(Unity TMP · UI Toolkit) — 없는 엔진은 미실행 */
+  /** 이 UI 갈래가 있는 표준 화면에서만(Unity TMP · UI Toolkit · 숨긴 창) — 없는 엔진은 미실행 */
   ui?: Ui;
   /** 이 가상 패드를 만들 수 있는 게임에서만 — ping 의 pads 에 없으면(옛 Input 빌드 · 폰) 미실행 */
   pad?: string;
@@ -36,8 +36,8 @@ function same(what: string, got: unknown, want: unknown): void {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)} — 기대 ${JSON.stringify(want)}`);
 }
 
-type Ui = 'tmp' | 'uitk';
-const UI_NAME: Record<Ui, string> = { tmp: 'TMP', uitk: 'UI Toolkit' };
+type Ui = 'tmp' | 'uitk' | 'hidden';
+const UI_NAME: Record<Ui, string> = { tmp: 'TMP', uitk: 'UI Toolkit', hidden: '숨긴 창' };
 
 /** 표준 화면 낱말 — 엔진마다 같은 화면 · 같은 반응이지만 이름 꼴이 다르다(docs/roadmap/p6-plan.md 「conform 엔진 표」). ping 의 engine 으로 고른다 */
 export interface Sample {
@@ -79,7 +79,7 @@ export const UNITY: Sample = {
   engine: 'unity',
   roots: ['SampleCanvas', 'UitkDocument'],
   deep: '/UitkDocument/UitkPanel/UitkIdInput',
-  ui: ['tmp', 'uitk'],
+  ui: ['tmp', 'uitk', 'hidden'],
   slot: (k) => `/SampleCanvas/Bag/Slot[${k % 4}]`,
   slotOf: /\/Bag\/Slot\[(\d)\]\/Item$/,
   slots: '//Bag/Slot',
@@ -252,6 +252,19 @@ const stepsFor = (s: Sample): Step[] => [
     run: async (g) => {
       const roots = (await g.tree()).tree.map((n) => n.name);
       same('없는 뿌리', s.roots.filter((n) => !roots.includes(n)), []);
+    },
+  },
+  {
+    ui: 'hidden',
+    cmds: ['tree'],
+    label: 'tree 노드마다 visible — 켜진 채 숨긴 FadedPanel(투명도 0) · AwayPanel(화면 밖)은 false, LoginButton 은 true',
+    run: async (g) => {
+      const all: Node[] = [];
+      const walk = (ns: Node[]): void => ns.forEach((n) => (all.push(n), walk(n.children ?? [])));
+      walk((await g.tree()).tree);
+      same('visible 없는 노드', all.filter((n) => typeof n.visible !== 'boolean').map((n) => n.name), []);
+      const visible = (name: string) => all.find((n) => n.name === name)?.visible;
+      same('FadedPanel · AwayPanel · LoginButton', [visible('FadedPanel'), visible('AwayPanel'), visible('LoginButton')], [false, false, true]);
     },
   },
   { cmds: ['find'], label: `find ${s.deep}`, run: async (g) => same('찾음', (await g.find(s.deep)) !== null, true) },

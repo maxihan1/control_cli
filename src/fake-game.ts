@@ -334,7 +334,7 @@ export class FakeGame {
     this.commands.push(c);
     // 트리는 켜진 것만 — SDK 의 Tree.Dump 처럼.
     const on = (ns: FakeNode[] = []) => ns.filter((n) => n.active !== false);
-    const strip = (n: FakeNode): Node => ({ name: n.name, ...(n.text !== undefined ? { text: n.text } : {}), ...(n.kind ? { kind: n.kind, interactable: n.interactable } : {}), ...(on(n.children).length ? { children: on(n.children).map(strip) } : {}) });
+    const strip = (n: FakeNode): Node => ({ name: n.name, ...(n.text !== undefined ? { text: n.text } : {}), ...(n.kind ? { kind: n.kind, interactable: n.interactable } : {}), visible: n.visible !== false, ...(on(n.children).length ? { children: on(n.children).map(strip) } : {}) });
     const all = c.inactive === true;
     // find-all 은 여럿이 맞아도 된다 — 따로 고른다.
     const f = typeof c.target === 'string' && c.cmd !== 'find-all' ? this.find(c.target, all) : {};
@@ -811,6 +811,8 @@ export function standardScreen(idAccept = keyFilter(8)): FakeGame {
           login('TmpLoginButton', 'tmp login', tmpStatus, tmpId, { ...uguiButton([810, 1500]), children: [node('Text (TMP)', { text: 'TMP Login' })] }),
           node('Bag', {}, [node('Slot', {}, [node('Item', { movable: true })]), node('Slot'), node('Slot'), node('Slot')]),
           node('HiddenText', { active: false, text: 'hidden', props: { 'Text.text': 'hidden' } }),
+          node('FadedPanel', { visible: false }),
+          node('AwayPanel', { visible: false }),
           input,
           padText,
           pointerText,

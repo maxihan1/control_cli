@@ -83,6 +83,13 @@ namespace Sample
             var hidden = Label(root, "HiddenText", Right, 5);
             hidden.text = "hidden";
             hidden.gameObject.SetActive(false);
+            // 켜졌지만 안 보이는 창 — tree 의 visible:false(투명도 0 · 화면 밖). 그림이 없어 누름을 가리지 않는다.
+            var faded = new GameObject("FadedPanel", typeof(RectTransform), typeof(CanvasGroup));
+            faded.transform.SetParent(root, false);
+            faded.GetComponent<CanvasGroup>().alpha = 0;
+            var away = new GameObject("AwayPanel", typeof(RectTransform));
+            away.transform.SetParent(root, false);
+            ((RectTransform)away.transform).anchoredPosition = new Vector2(5000, 0);
             // C — 입력 탐침(손가락 · 키 · 축 · 단추 · 기울기)과 Pointer 칸 · 세로 목록.
             var input = Label(root, "InputText", Left, 6);
             input.fontSize = 28;
