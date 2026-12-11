@@ -17,6 +17,7 @@
 - **L3 사전 키 끝**. PR #60 · `v0.22.0`(CLI 0.22.0 · Unity SDK 0.17.0 · Godot SDK 0.5.0). 칸 경로에서 `칸["키"]` 는 글자 키(Unity 는 키 타입으로 바꿔 열거 이름도), 사전의 `칸[n]` 은 정수 키, 사전 `.Count` 는 키 수다(Unity `Props.Walk` · Godot `props.gd` `_walk`, caps 의 `keys`). 없는 키는 있는 키 앞 20개를 붙여 실패한다
 - **CWX-F3-01 PC UI 점검 끝**. `v0.26.0`(CLI 0.26.0 · SDK 그대로). `ui-check on|off` 가 잡은 PC 의 게임 화면 UI 점검을 켜고 끈다. kit 은 `pcUiCheckOn(farm, serial)` 이 준 sessionId 를 쓴다(test_platform CWX-F4-01). Device VISION 쪽은 아직 배포 전이라 가짜 팜으로만 확인했다
 - **창 훑기 화면만 적기 끝**. `v0.27.0`(CLI 0.27.0 · SDK 그대로). `crawl` 은 글자도 버튼도 없는 새 오브젝트(로직 · 강조 그림)를 창으로 적지 않고 닫히길 기다리지도 않는다(`snapshot.ts` `keeps`). 장면이 바뀌면 새 뿌리를 앞 장면의 창으로 적지 않고 `scene:<새 장면>` 한 줄로 남긴 뒤 되돌린다. test_platform 변환기는 `scene:` 줄마다 그 장면으로 키를 지어야 한다
+- **M1 멀티 플레이 조작 끝**. PR #67 · `v0.29.0`(CLI 0.29.0 · Unity SDK 0.21.0 · Godot SDK 0.8.0). 가상 패드 번호 1~4(`pad` · `key` · `key-down` · `key-up` 의 `--pad`, caps `multipad`)로 로컬 멀티, 세션마다 hold 기록(`held-<세션>` · `ticket-<세션>`)과 `release --all` 로 PC · 폰 여러 대를 같이 쥔다. 칸은 이 파일 `## M1`, 계획은 [m1-plan.md](m1-plan.md). CAT(Mono · 6000.3)에 넣을 Runtime DLL 은 CAT 빌드 Managed 를 참조로 dotnet 으로 굽는다(context-notes "M1 확인")
 - 진척 페이지(전체) — https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK (db 의 `meta/state` · `phases`(U0~U8 · P0~P10 · 번외, `done`/`total` 은 체크리스트 칸 수) · `tasks`(지금 단계 Task) · `log`). 체크리스트 칸을 바꾸거나 Task 가 끝날 때마다 ArtifactData 로 고친다(`status` 는 done · partial · doing · blocked · todo) — 페이지는 다시 publish 하지 않는다
 - 실기기 길 — 팜 토큰 길이 401(아래 「팜 연결」)이라 이 맥에 USB 로 꽂힌 폰에 adb 로 깔고 켠다(`open --relay` 는 깔기와 상관없이 붙는다). CI APK 는 잡마다 서명 키가 달라 다른 빌드로 바꿀 때 `adb uninstall` 이 먼저다 — 자동 권한이 막아 사용자가 `! ~/Library/Android/sdk/platform-tools/adb -s <serial> uninstall com.maxihan1.controlcli.sample` 로 지운다. `adb install` 출력은 자르지 말고 끝까지 본다(실패를 놓치면 옛 앱이 돈다)
 - 밖 공개 relay 시험 — cloudflared quick tunnel(`cloudflared tunnel --url http://127.0.0.1:<토큰 relay 포트>`, 계정 없는 임시 `trycloudflare.com` 주소)이 `wss` 를 그대로 넘긴다. 토큰은 job tmp 에만, 시험 뒤 터널 · relay 를 끈다. `farm.maxihan.com` 은 Devicefarm 의 SSH 터널이라 손대지 않는다
@@ -187,8 +188,8 @@
 2026-12-11 사용자 "4인 P + 다중 디바이스 컨트롤 지원 · PC 뿐만 아니라 모바일도". 요청은 test_platform fun QA(맵마다 1P~4P 클리어 작전을 실제 플레이로 재현).
 - [x] 설계 · 구현 계획([m1-plan.md](m1-plan.md)). 가상 패드 번호 1~4(`pad` · `key` · `key-down` · `key-up` 의 `pad`, caps `multipad`) · hold 기록을 세션마다(`held-<세션>` · `ticket-<세션>`) · `release --all`
 - [x] Unity · Godot SDK · CLI · `protocol/commands.json`(드라이버는 `npm run drivers`). Unity SDK 0.21.0 · Godot SDK 0.8.0 · CLI 0.29.0
-- [ ] `conform` 초록(CI · 이 맥 macOS 앱 Input System 에서 패드 4개) · README
-- [ ] VISION 실물. PC 1대 + 폰 1대를 두 세션으로 잡아 조작하고 `release --all`(사용자 2026-12-11 "VISION 실물도")
+- [x] `conform` 초록(CI · 이 맥) · README. CI Windows 첫째 · 둘째 65/0/1 · Godot 4.5.2 · 4.7.2 첫째 · 둘째 54/0/12(패드 번호 줄은 `pad` 가 없어 미실행) · sample 빌드 10개. 이 맥 macOS 앱(CI 빌드 6000.0 · Input System) 65/0/1, 패드 4개(xbox · ps5 · switch · generic)가 장치 4개로 보이고 패드마다 아래 단추가 1000 · 0010 · 0001 · 1111 로 갔다. README 는 "여러 디바이스" 절 · "가상 패드" 로컬 멀티 · 명령 표
+- [x] VISION 실물(폰 한 대). `-s=p2 hold` 가 폰을 잡아 `held-p2` · `ticket-p2` 를 남기고, 그때 `-s=host hold --pc` 는 pc-pc1 사용 중이라 409 · 종료 코드 3 으로 거절되며 p2 기록은 그대로였다. `release --all` 이 p2 를 놓고 기록을 지웠다. PC + 폰 동시 확인은 test_platform 세션에 맡겼다(사용자 "확인은 메인세션에 맡기자", 맨 끝 남은 일)
 
 ## 남은 일
 번호 없는 머리라 다음 단계로 고르지 않는다.
@@ -200,4 +201,6 @@
 - [x] 창 훑기가 화면이 아닌 것을 창으로 적던 것 두 가지(Cats Go! PC 커버리지 34화면 중 6화면, test_platform PR #1311 뒤). 글자도 버튼도 없는 새 오브젝트는 창이 아니고, 장면이 바뀌면 `scene:<새 장면>` 한 줄로 남긴다. `src/crawl.ts`, `v0.27.0`. test_platform 변환기(`scripts/authoring-game-crawl.ts` `창목록`)가 그 줄의 장면으로 키를 지어야 한다
 - [ ] 창 훑기가 새 장면 안 버튼은 누르지 않는다. 장면이 여럿인 게임에서 둘째 장면의 창도 모아야 하면 그 장면에서 crawl 을 다시 부르거나 crawl 이 장면마다 한 단계 더 들어가게 한다 (v0.27.0 남은 것)
 - [x] CVR-F2-01 게임 SDK `tree` 노드 `visible`(test_platform 진행판 `docs/wbs.md` · 정본 `docs/spec/도메인/호환성.md` §7 · §3.13 결정 19). Unity `Tree.cs` 가 노드마다 `visible` 을 싣고(CanvasGroup 투명도 곱 0.01 이하 · 그리는 Canvas 꺼짐 · 화면과 안 겹침 · 크기 0 이면 false) conform 이 샘플 `FadedPanel` · `AwayPanel` 로 본다. CI Windows 첫째 · 둘째 64/0/1 · Godot 4.5.2 · 4.7.2 · sample 빌드 10개 · 이 맥 macOS 앱(CI 빌드 6000.0 · 옛 Input) 60/0/5. PR #66 · `v0.28.0`(CLI 0.28.0 · Unity SDK 0.20.0). Device VISION 이 읽는 것은 CVR-F2-02 몫이다
+- [ ] VISION 에서 PC 1대 + 폰 1대를 두 세션으로 같이 잡아 조작하고 `release --all` 로 함께 놓는다. M1 때 pc-pc1 이 사용 중이라 폰 한 대만 봤다. test_platform FQS 세션이 CAT 멀티 실제 플레이 때 본다 (PR #67 남은 것)
+- [ ] Godot 가상 패드 번호는 조이패드 이벤트의 `device` 로만 나눈다. `Input.get_connected_joypads()` 로 자리를 정하는 Godot 게임은 못 나눈다. 요청이 오면 본다 (PR #67 남은 것)
 - [ ] Godot SDK `tree` 에는 `visible` 이 없다. 명세 대상이 Unity 라서다. Godot PC 게임을 호환성 점검에 쓰게 되면 더한다 (PR #66 남은 것)
