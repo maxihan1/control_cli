@@ -81,6 +81,8 @@ export type PadType = 'xbox' | 'ps5' | 'ps4' | 'switch' | 'generic' | 'off';
 export interface PadReply {
   /** 지금 가상 패드 — off 면 layout · buttons 가 없다. buttons 는 그 layout 이 주는 표시 이름(자리 → 글자) */
   pad: { type: PadType; layout?: string; buttons?: Record<string, string> };
+  /** 만든 가상 패드 전부(번호 1~4) — multipad SDK(Unity SDK 0.21.0)만 */
+  pads?: { pad: number; type: PadType; layout: string }[];
   /** Input System 에 붙은 패드 · 조이스틱 전부 — 가상 패드는 native 가 false. Steam Input · 변환 도구가 끼었는지 가리는 근거 */
   devices: { layout: string; product?: string; vendorId?: number; productId?: number; native: boolean }[];
 }
@@ -273,6 +275,10 @@ export class Game {
       throw new Error(`이 게임의 SDK 는 ${command.cmd} 를 못 합니다(할 수 있는 것: ${this.caps.join(' · ')}) — SDK 를 올립니다`);
     if (this.caps && !this.caps.includes('find-all') && newer(command)) throw new Error('이 게임의 SDK 는 선택자 · inactive · camera 를 못 읽습니다 — SDK 0.5.0 이상으로 올립니다');
     if (this.caps && !this.caps.includes('touch-down') && timed(command)) throw new Error('이 게임의 SDK 는 횟수 · 시간 · 세기 · 여러 키 · via 를 못 읽습니다 — SDK 0.6.0 이상으로 올립니다');
+    if (command.pad !== undefined) {
+      if (!Number.isInteger(command.pad) || (command.pad as number) < 1 || (command.pad as number) > 4) throw new Error('pad 는 1~4 정수입니다');
+      if (this.caps && !this.caps.includes('multipad')) throw new Error('이 게임의 SDK 는 패드 번호를 못 읽습니다 — Unity SDK 0.21.0 · Godot SDK 0.8.0 이상으로 올립니다');
+    }
     if (this.caps && !this.caps.includes('keys') && keyed(command)) throw new Error('이 게임의 SDK 는 칸 경로의 사전 키(["키"])를 못 읽습니다 — Unity SDK 0.17.0 · Godot SDK 0.5.0 이상으로 올립니다');
     if (this.caps && !this.caps.includes('nested') && indexed(command)) throw new Error(`이 게임의 SDK 는 칸 경로의 [i] 원소를 못 읽습니다 — ${NESTED}`);
     // SDK 의 count 는 int 칸이라 1.5 를 어떻게 읽을지 정해져 있지 않다.
@@ -475,8 +481,9 @@ export class Game {
   }
 
   /** 키 누르기 — KeyCode 이름(Escape · Space · Return · I · Alpha1 · F1 · Mouse0), A+LeftShift 는 함께. duration 동안(기본 한 프레임). Escape 는 폰 뒤로 키와 같다 */
-  async key(name: string, o: { duration?: number; power?: number } = {}): Promise<void> {
-    await this.call({ cmd: 'key', key: name, ...given({ duration: o.duration, power: o.power }) });
+  /** pad 는 가상 패드 번호(1~4, 기본 1) — 패드 키(Pad.<이름> · JoystickButton*)를 그 번호 패드로 */
+  async key(name: string, o: { duration?: number; power?: number; pad?: number } = {}): Promise<void> {
+    await this.call({ cmd: 'key', key: name, ...given({ duration: o.duration, power: o.power, pad: o.pad }) });
   }
 
   /** 손가락을 눌러 둔다 — 돌려준 번호(10~19)로 touchMove · touchUp */
@@ -513,12 +520,12 @@ export class Game {
   }
 
   /** 키를 눌러 둔다 — A+LeftShift 는 함께. power 는 GetAxis 값 · JoystickButton16~19 의 스틱 값 */
-  async keyDown(keys: string, o: { power?: number } = {}): Promise<void> {
-    await this.call({ cmd: 'key-down', key: keys, ...given({ power: o.power }) });
+  async keyDown(keys: string, o: { power?: number; pad?: number } = {}): Promise<void> {
+    await this.call({ cmd: 'key-down', key: keys, ...given({ power: o.power, pad: o.pad }) });
   }
 
-  async keyUp(keys: string): Promise<void> {
-    await this.call({ cmd: 'key-up', key: keys });
+  async keyUp(keys: string, o: { pad?: number } = {}): Promise<void> {
+    await this.call({ cmd: 'key-up', key: keys, ...given({ pad: o.pad }) });
   }
 
   /** 기울이기 — 가속도(g)를 duration 동안(기본 한 프레임) 대신한다 */
@@ -533,8 +540,9 @@ export class Game {
   }
 
   /** 가상 패드 — type 을 주면 그 콘솔 패드(layout)로 바꾸고, 없으면 지금 상태만. 그 뒤 key · keyDown 의 Pad.<이름>(Pad.Cross · Pad.A)이 그 패드의 글자다 */
-  async pad(type?: PadType): Promise<PadReply> {
-    return (await this.call({ cmd: 'pad', ...given({ type }) })) as unknown as PadReply;
+  /** o.pad 는 번호(1~4, 기본 1) — 다른 번호 패드는 그대로. 로컬 멀티(분할 화면)는 1번부터 차례로 만든다 */
+  async pad(type?: PadType, o: { pad?: number } = {}): Promise<PadReply> {
+    return (await this.call({ cmd: 'pad', ...given({ type, pad: o.pad }) })) as unknown as PadReply;
   }
 
   /** 가짜 입력을 다 거둔다 — 눌러 둔 손가락 · 키 · 가짜 마우스 · 기울기 */

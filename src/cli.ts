@@ -105,7 +105,8 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   mouse-move <ref|주소>|<x> <y> [--duration <초>]  가짜 마우스 — hover. 단추는 key Mouse0
   scroll [<ref|주소>|<x> <y>] <dy> [--dx <칸>] [--duration <초>]   마우스 바퀴(위가 +)
   key-down <키[+키…]> [--power <-1~1>] · key-up <키[+키…]>   키 눌러 두기 · 떼기(JoystickButton16~19 는 스틱 — power 가 값)
-  pad [xbox|ps5|ps4|switch|generic|off]            가상 패드 종류 — 그 콘솔 패드로 바꾼다(없으면 지금 상태 · 붙은 패드 장치). 그 뒤 key Pad.Cross · Pad.A · Pad.Up · Pad.LX 처럼 그 패드의 글자로
+  pad [xbox|ps5|ps4|switch|generic|off] [--pad <1~4>]   가상 패드 종류 — 그 번호(기본 1) 패드를 그 콘솔 패드로 바꾼다(없으면 지금 상태 · 붙은 패드 장치). 그 뒤 key Pad.Cross · Pad.A · Pad.Up · Pad.LX 처럼 그 패드의 글자로
+                                                   key · key-down · key-up 의 --pad <n> 은 패드 키를 n번 패드로(로컬 멀티 — 패드는 1번부터 차례로 만든다)
   tilt <x> <y> <z> [--duration <초>]               기울이기(가속도 g)
   pointer <ref|주소> <down|up|enter|exit>          GameObject 하나에 Pointer 이벤트
   input-reset                                      눌러 둔 손가락 · 키 · 가짜 마우스 · 기울기를 다 거둔다
@@ -199,6 +200,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
       listen: { type: 'string' },
       headless: { type: 'boolean' },
       next: { type: 'boolean' },
+      pad: { type: 'string' },
+      all: { type: 'boolean' },
     },
   });
   for (const [k, v] of Object.entries(values)) {
@@ -469,10 +472,10 @@ export async function run(argv: string[], o: Options): Promise<string> {
     return values.type as PrefType;
   };
   const typed = () => (values.type === undefined ? [] : [quote(values.type)]);
-  type Flag = 'inactive' | 'camera' | 'count' | 'interval' | 'duration' | 'power' | 'dx' | 'via';
+  type Flag = 'inactive' | 'camera' | 'count' | 'interval' | 'duration' | 'power' | 'dx' | 'via' | 'pad';
   // Number('') 는 0 이다 — 빈 글자는 수가 아니다.
   const toNum = (s: string | undefined) => (s === undefined || s.trim() === '' ? NaN : Number(s));
-  const num = (k: 'count' | 'interval' | 'duration' | 'power' | 'dx') => {
+  const num = (k: 'count' | 'interval' | 'duration' | 'power' | 'dx' | 'pad') => {
     const v = values[k];
     if (v === undefined) return undefined;
     const n = toNum(v as string);
@@ -481,7 +484,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
   };
   // --inactive · --camera · --count … — Game 옵션과 Ran 줄의 { … } 칸을 같이 만든다. 그 명령이 받는 것만.
   const flags = (...which: Flag[]) => {
-    const o: FindOptions & { count?: number; interval?: number; duration?: number; power?: number; dx?: number; via?: string[] } = {};
+    const o: FindOptions & { count?: number; interval?: number; duration?: number; power?: number; dx?: number; via?: string[]; pad?: number } = {};
     const shown: string[] = [];
     if (which.includes('inactive') && values.inactive) {
       o.inactive = true;
@@ -495,7 +498,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
       o.via = values.via.map((v) => target(v, '지날 자리'));
       shown.push(`via: [${o.via.map(quote).join(', ')}]`);
     }
-    for (const k of ['count', 'interval', 'duration', 'power', 'dx'] as const) {
+    for (const k of ['count', 'interval', 'duration', 'power', 'dx', 'pad'] as const) {
       const n = which.includes(k) ? num(k) : undefined;
       if (n === undefined) continue;
       o[k] = n;
@@ -681,7 +684,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
     }
     case 'key': {
       if (args[0] === undefined) throw new Error('key <키[+키…]> 꼴이어야 합니다 — KeyCode 이름(Escape · Space · Return · I · Alpha1 · Mouse0)');
-      const f = flags('duration', 'power');
+      const f = flags('duration', 'power', 'pad');
       await game.key(args[0], f.o);
       return after(ran('key', quote(args[0]), ...f.shown));
     }
@@ -744,23 +747,26 @@ export async function run(argv: string[], o: Options): Promise<string> {
     case 'key-up': {
       if (args[0] === undefined) throw new Error(`${name} <키[+키…]> 꼴이어야 합니다`);
       if (name === 'key-up') {
-        await game.keyUp(args[0]);
-        return after(ran('keyUp', quote(args[0])));
+        const f = flags('pad');
+        await game.keyUp(args[0], f.o);
+        return after(ran('keyUp', quote(args[0]), ...f.shown));
       }
-      const f = flags('power');
+      const f = flags('power', 'pad');
       await game.keyDown(args[0], f.o);
       return after(ran('keyDown', quote(args[0]), ...f.shown));
     }
     case 'pad': {
       const types = ['xbox', 'ps5', 'ps4', 'switch', 'generic', 'off'];
       if (args[0] !== undefined && !types.includes(args[0])) throw new Error(`pad [${types.join('|')}] 꼴이어야 합니다`);
-      const r = await game.pad(args[0] as PadType | undefined);
+      const f = flags('pad');
+      const r = await game.pad(args[0] as PadType | undefined, f.o);
       const hex = (n?: number) => (n === undefined ? '' : n.toString(16).padStart(4, '0'));
       const lines = [
         `- 패드: ${r.pad.type}${r.pad.layout ? ` · ${r.pad.layout}` : ''}${r.pad.buttons ? ` · ${Object.entries(r.pad.buttons).map(([spot, label]) => `${spot} ${label}`).join(' · ')}` : ''}`,
+        ...(r.pads ? [`- 만든 패드: ${r.pads.map((p) => `${p.pad}번 ${p.type} · ${p.layout}`).join(' · ') || '없음'}`] : []),
         `- 장치: ${r.devices.map((d) => `${d.layout}${d.product ? ` 「${d.product}」` : ''}${d.vendorId !== undefined ? ` ${hex(d.vendorId)}:${hex(d.productId)}` : ''}(${d.native ? '실물' : '가상'})`).join(' · ') || '없음'}`,
       ];
-      return args[0] === undefined ? lines.join('\n') : after([ran('pad', quote(args[0])), ...lines].join('\n'));
+      return args[0] === undefined ? lines.join('\n') : after([ran('pad', quote(args[0]), ...f.shown), ...lines].join('\n'));
     }
     case 'tilt': {
       const xyz = args.map(toNum);

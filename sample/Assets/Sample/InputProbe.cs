@@ -1,4 +1,4 @@
-// 게임 코드처럼 손가락 수 · 누른 키 · 축 · 가상 단추 · 기울기를 읽어 InputText 에, 지금 패드(layout · 확인/취소 글자 · 버튼 · 십자키 · 스틱 · 방아쇠)를 PadText 에 적는다 — conform C 줄이 본다
+// 게임 코드처럼 손가락 수 · 누른 키 · 축 · 가상 단추 · 기울기 · 패드마다 아래 단추를 읽어 InputText 에, 지금 패드(layout · 확인/취소 글자 · 버튼 · 십자키 · 스틱 · 방아쇠)를 PadText 에 적는다 — conform C 줄이 본다
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -17,6 +17,8 @@ namespace Sample
             float axis, tilt;
             bool fire;
             var padLine = "pad -";
+            // 패드마다(게임이 보는 차례 Gamepad.all) 아래 단추를 눌렀나 — 로컬 멀티 게임이 패드마다 자리를 주는 것처럼(conform C multipad 줄).
+            var pads = "";
 #if SAMPLE_INPUTSYSTEM && ENABLE_INPUT_SYSTEM
             var screen = UnityEngine.InputSystem.Touchscreen.current;
             if (screen != null)
@@ -36,6 +38,7 @@ namespace Sample
             axis = pad != null ? pad.leftStick.x.ReadValue() : 0;
             fire = pad != null && pad.buttonSouth.isPressed;
             if (pad != null) padLine = PadLine(pad);
+            foreach (var each in UnityEngine.InputSystem.Gamepad.all) pads += each.buttonSouth.isPressed ? "1" : "0";
             var acc = UnityEngine.InputSystem.Accelerometer.current;
             tilt = acc != null ? acc.acceleration.ReadValue().y : 0;
 #else
@@ -53,7 +56,7 @@ namespace Sample
 #endif
             // 진짜 기울기는 늘 흔들린다 — 사람이 못 내는 큰 값(conform 은 20~49)만 남긴다.
             if (Mathf.Abs(tilt) > 10) _tilt = Mathf.RoundToInt(tilt).ToString();
-            var text = "fingers " + fingers + " · keys " + (keys.Length > 0 ? keys.Substring(1) : "-") + " · axis " + Mathf.RoundToInt(axis) + " · fire " + (fire ? 1 : 0) + " · tilt " + _tilt;
+            var text = "fingers " + fingers + " · keys " + (keys.Length > 0 ? keys.Substring(1) : "-") + " · axis " + Mathf.RoundToInt(axis) + " · fire " + (fire ? 1 : 0) + " · tilt " + _tilt + " · pads " + (pads.Length > 0 ? pads : "-");
             if (Output.text != text) Output.text = text;
             if (Pad.text != padLine) Pad.text = padLine;
         }

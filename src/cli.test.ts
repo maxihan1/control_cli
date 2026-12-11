@@ -268,7 +268,7 @@ test('conform — 표준 화면이면 PC 는 일시정지 줄만 미실행, 다�
   const bad = await fakeTcp(new FakeGame([node('Boot')]));
   try {
     await cli('-s=cf', 'open', '--pc', '--port', String(ok.port));
-    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 64 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 65 · 실패 0 · 미실행 1$/);
     await cli('-s=cf', 'close');
     await cli('-s=cf2', 'open', '--pc', '--port', String(bad.port));
     await assert.rejects(cli('-s=cf2', 'conform', '--port', String(bad.port)), /통과 \d+ · 실패 [1-9]/);
@@ -376,14 +376,14 @@ test('hold 는 번호를 줘도 · 빈 폰을 골라도 exclusive 를 싣고, �
   }
 });
 
-test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 65줄 통과', async () => {
+test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 66줄 통과', async () => {
   const f = await fakeFarm(standardScreen());
   const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
   const fc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_APP: 'http://builds/qa.apk' }, dir: own });
   try {
     await fc('hold');
     await fc('-s=fc', 'open');
-    assert.match(await fc('-s=fc', 'conform'), /통과 65 · 실패 0 · 미실행 0$/);
+    assert.match(await fc('-s=fc', 'conform'), /통과 66 · 실패 0 · 미실행 0$/);
     assert.ok(f.seen.includes('POST /wd/hub/session/S1/execute/sync'));
     await fc('-s=fc', 'close');
     await fc('release');
@@ -579,7 +579,8 @@ test('click — 덮은 것이 걷히길 기다렸다 누르고, 그대로면 덮
 });
 
 test('입력 명령 — Ran 줄이 kit 의 game.* 이름 · 인자 꼴로 찍히고, 좌표는 Ran 줄이 없고, 음수도 읽는다', async () => {
-  const pc = await fakeTcp(standardScreen());
+  const screen = standardScreen();
+  const pc = await fakeTcp(screen);
   const io = (...argv: string[]) => cli('-s=io', ...argv, '--port', String(pc.port));
   try {
     await io('open', '--pc');
@@ -600,11 +601,19 @@ test('입력 명령 — Ran 줄이 kit 의 game.* 이름 · 인자 꼴로 찍히
     assert.match(await io('tilt', '0', '-5', '0', '--duration', '1'), /^Ran: await game\.tilt\(\[0, -5, 0\], \{ duration: 1 \}\)/);
     assert.match(await io('pointer', 'HoldBox', 'enter'), /^Ran: await game\.pointer\('HoldBox', 'enter'\)/);
     assert.match(await io('input-reset'), /^Ran: await game\.resetInput\(\)/);
-    assert.match(await io('pad', 'ps5'), /^Ran: await game\.pad\('ps5'\)\n- 패드: ps5 · DualSenseGamepadHID · south Cross · east Circle · .*\n- 장치: DualSenseGamepadHID\(가상\)/);
+    assert.match(await io('pad', 'ps5'), /^Ran: await game\.pad\('ps5'\)\n- 패드: ps5 · DualSenseGamepadHID · south Cross · east Circle · .*\n- 만든 패드: 1번 ps5 · DualSenseGamepadHID\n- 장치: DualSenseGamepadHID\(가상\)/);
     assert.match(await io('key', 'Pad.Cross'), /^Ran: await game\.key\('Pad\.Cross'\)/);
     await assert.rejects(io('key', 'Pad.A'), /ps5 패드에 없는 이름입니다: Pad\.A/);
-    assert.equal(await io('pad'), '- 패드: ps5 · DualSenseGamepadHID · south Cross · east Circle · west Square · north Triangle · leftShoulder L1 · rightShoulder R1 · leftTrigger L2 · rightTrigger R2 · select Create · start Options · leftStick L3 · rightStick R3\n- 장치: DualSenseGamepadHID(가상)');
-    assert.match(await io('pad', 'off'), /^Ran: await game\.pad\('off'\)\n- 패드: off\n- 장치: 없음/);
+    assert.equal(await io('pad'), '- 패드: ps5 · DualSenseGamepadHID · south Cross · east Circle · west Square · north Triangle · leftShoulder L1 · rightShoulder R1 · leftTrigger L2 · rightTrigger R2 · select Create · start Options · leftStick L3 · rightStick R3\n- 만든 패드: 1번 ps5 · DualSenseGamepadHID\n- 장치: DualSenseGamepadHID(가상)');
+    // 로컬 멀티 — 2번 패드를 따로 만들고 --pad 2 키는 2번 패드 키(Joystick2Button*)로 간다
+    assert.match(await io('pad', 'generic', '--pad', '2'), /^Ran: await game\.pad\('generic', \{ pad: 2 \}\)\n- 패드: generic · Gamepad · .*\n- 만든 패드: 1번 ps5 · DualSenseGamepadHID · 2번 generic · Gamepad\n- 장치: DualSenseGamepadHID\(가상\) · Gamepad\(가상\)/);
+    assert.match(await io('key-down', 'JoystickButton0+Pad.Up', '--pad', '2'), /^Ran: await game\.keyDown\('JoystickButton0\+Pad\.Up', \{ pad: 2 \}\)/);
+    assert.deepEqual([...screen.held.keys()], ['Joystick2Button0', 'Joystick2Button12']);
+    assert.match(await io('key-up', 'JoystickButton0', '--pad', '2'), /^Ran: await game\.keyUp\('JoystickButton0', \{ pad: 2 \}\)/);
+    await assert.rejects(io('key', 'Pad.Cross', '--pad', '2'), /Pad\.Cross 는 2번 콘솔 패드를 골라야 씁니다/);
+    await assert.rejects(io('key', 'Pad.Cross', '--pad', '5'), /pad 는 1~4 정수입니다/);
+    assert.match(await io('pad', 'off', '--pad', '2'), /- 만든 패드: 1번 ps5 · DualSenseGamepadHID\n/);
+    assert.match(await io('pad', 'off'), /^Ran: await game\.pad\('off'\)\n- 패드: off\n- 만든 패드: 없음\n- 장치: 없음/);
     await assert.rejects(io('pad', 'wii'), /pad \[xbox\|ps5\|ps4\|switch\|generic\|off\] 꼴이어야 합니다/);
     await assert.rejects(io('pointer', 'HoldBox', 'press'), /pointer <ref\|주소> <down\|up\|enter\|exit> 꼴이어야 합니다/);
     await assert.rejects(io('long-press', 'HoldBox', '--duration', '9'), /long-press 은 8초 안이어야 합니다/);
@@ -676,7 +685,7 @@ test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고
   let ws = await fakeRelayGame(game, url);
   try {
     assert.match(await cli('-s=relay', 'open', '--relay', url), /^세션 relay 열림 — com\.fake\.game 1\.0 \(relay · macOS · FakeBook\) · fake 0 · SDK 0\.3\.0/m);
-    assert.match(await cli('-s=relay', 'conform'), /\n통과 64 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=relay', 'conform'), /\n통과 65 · 실패 0 · 미실행 1$/);
     ws.close();
     // relay 가 끊김을 알기 전이면 502(끊겼습니다), 안 뒤면 404(붙어 있지 않습니다)
     await assert.rejects(cli('-s=relay', 'snapshot'), /relay 에 붙어 있지 않습니다|relay 와 끊겼습니다/);
