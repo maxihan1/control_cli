@@ -188,6 +188,12 @@ static func key_event(name: String, pressed: bool, power: float) -> InputEvent:
 		m.position = mouse
 		m.global_position = mouse
 		return m
+	# Joystick<n>Button* 은 n번 패드(device n−1) — Unity KeyCode 와 같은 이름. 1~4번만.
+	if low.length() > 15 and low.begins_with("joystick") and low[8] in "1234" and low.substr(9).begins_with("button"):
+		var pe := key_event("joystickbutton" + low.substr(15), pressed, power)
+		if pe != null:
+			pe.device = low[8].to_int() - 1
+		return pe
 	if low.begins_with("joystickbutton") and low.substr(14).is_valid_int():
 		var n := low.substr(14).to_int()
 		if n >= 0 and n < 16:

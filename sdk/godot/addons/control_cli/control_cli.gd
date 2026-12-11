@@ -3,7 +3,7 @@ extends Node
 
 const PORT := 13100
 # sdk/godot/addons/control_cli/plugin.cfg 의 version 과 같다(src/protocol.test.ts 가 본다).
-const SDK_VERSION := "0.7.0"
+const SDK_VERSION := "0.8.0"
 # protocol/commands.json 의 명령 이름과 같은 차례(src/protocol.test.ts 가 본다) — 명령 뒤는 기능(rect · nested · keys).
 const CAPS := [
 	"ping", "tree", "find", "click", "drag", "type", "get", "tap", "key", "screenshot", "errors", "layout",
@@ -12,7 +12,7 @@ const CAPS := [
 	"find-all", "find-at", "components", "members", "text-set",
 	"touch-down", "touch-move", "touch-up", "swipe", "long-press", "mouse-move", "scroll", "key-down", "key-up", "tilt", "pointer", "input-reset",
 	"logs", "events", "sdk-log", "texts", "watch", "changes", "search",
-	"rect", "nested", "keys",
+	"rect", "nested", "keys", "multipad",
 ]
 const RETRY_MS := 2000
 
@@ -451,6 +451,14 @@ func _handle(c: Dictionary):
 			return {"ok": true}
 		"key", "key-down", "key-up":
 			var names := str(c.get("key", "")).split("+")
+			# pad(1~4)면 패드 키(JoystickButton*)를 그 번호 패드(Joystick<n>Button*)로. 키보드 키는 그대로.
+			var pad := int(_num(c, "pad", 0))
+			if pad < 0 or pad > 4:
+				return Props.fail("pad 는 1~4 입니다")
+			if pad > 1:
+				for i in names.size():
+					if names[i].strip_edges().to_lower().begins_with("joystickbutton"):
+						names[i] = "Joystick%dButton%s" % [pad, names[i].strip_edges().substr(14)]
 			for k in names:
 				if FakeInput.key_event(k, true, 1) == null:
 					return Props.fail("모르는 키입니다: %s (KeyCode 이름 — Escape · Space · Return · A · Alpha1 · F1 · UpArrow · Mouse0 · JoystickButton0 …, 여럿은 A+LeftShift)" % k)

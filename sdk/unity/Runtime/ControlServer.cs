@@ -36,11 +36,11 @@ namespace ControlCli
             "find-all", "find-at", "components", "members", "text-set",
             "touch-down", "touch-move", "touch-up", "swipe", "long-press", "mouse-move", "scroll", "key-down", "key-up", "tilt", "pointer", "input-reset", "pad",
             "logs", "events", "sdk-log", "texts", "watch", "changes", "search",
-            // 명령 뒤는 기능(commands.json 의 features) — rect 는 find 답의 화면 사각형, nested 는 칸 경로의 [i] · Count · members 펼치기, keys 는 칸 경로의 사전 키.
-            "rect", "nested", "keys",
+            // 명령 뒤는 기능(commands.json 의 features) — rect 는 find 답의 화면 사각형, nested 는 칸 경로의 [i] · Count · members 펼치기, keys 는 칸 경로의 사전 키, multipad 는 pad 번호.
+            "rect", "nested", "keys", "multipad",
         };
         // sdk/unity/package.json 의 version 과 같다(src/protocol.test.ts 가 본다).
-        public const string SdkVersion = "0.20.0";
+        public const string SdkVersion = "0.21.0";
 
         private sealed class Request
         {
@@ -99,6 +99,8 @@ namespace ControlCli
             public bool on;
             // search(L5) — 들고 있는 후보만 다시 읽어 좁힌다
             public bool next;
+            // pad · key · key-down · key-up(M1) — 가상 패드 번호 1~4, 0 은 안 줌(1번)
+            public int pad;
         }
 
         private readonly ConcurrentQueue<Request> _requests = new ConcurrentQueue<Request>();
@@ -360,7 +362,7 @@ namespace ControlCli
                 case "key":
                 {
                     // 키 이름은 KeyCode 이름(대소문자 무시) — Escape 는 폰 뒤로 키와 같다(Unity 가 뒤로 키를 Escape 로 준다).
-                    if (!Keys(c.key, out var keys, out var problem)) return Error(problem);
+                    if (!Keys(c.key, c.pad, out var keys, out var problem)) return Error(problem);
                     FakeInput.Run(FakeInput.Keys(keys, c.power, Mathf.Max(c.duration, 0)));
                     return "{\"ok\":true,\"key\":" + Json.Str(string.Join("+", keys)) + "}";
                 }
@@ -448,7 +450,7 @@ namespace ControlCli
                 case "key-down":
                 case "key-up":
                 {
-                    if (!Keys(c.key, out var keys, out var problem)) return Error(problem);
+                    if (!Keys(c.key, c.pad, out var keys, out var problem)) return Error(problem);
                     foreach (var k in keys)
                         if (c.cmd == "key-down") FakeKeys.Press(k, c.power);
                         else FakeKeys.Release(k);
@@ -457,14 +459,17 @@ namespace ControlCli
                 }
                 case "pad":
 #if CONTROL_CLI_INPUTSYSTEM && ENABLE_INPUT_SYSTEM
+                {
+                    if (!PadSlot(c.pad, out var slot, out var problem)) return Error(problem);
                     if (!string.IsNullOrEmpty(c.type))
                     {
-                        var problem = FakePad.Use(c.type);
+                        problem = FakePad.Use(c.type, slot);
                         if (problem != null) return Error(problem);
                         // 없앤 장치 · 새 장치의 첫 상태를 게임이 받은 뒤에 답한다.
                         FakeInput.Run(FakeInput.Settle());
                     }
-                    return FakePad.Reply();
+                    return FakePad.Reply(slot);
+                }
 #else
                     return Error("이 게임은 Input System 을 쓰지 않아 가상 패드를 만들 수 없습니다");
 #endif
@@ -820,22 +825,36 @@ namespace ControlCli
             return true;
         }
 
-        // A+LeftShift — KeyCode 이름을 + 로 이어 함께 누른다(대소문자 무시). Pad.<이름> 은 지금 가상 패드의 글자다(Pad.Cross · Pad.A · Pad.Up · Pad.LX).
-        private static bool Keys(string text, out KeyCode[] keys, out string problem)
+        // pad 칸 → 번호(0 이 1번). 안 주면(0) 1번.
+        private static bool PadSlot(int pad, out int slot, out string problem)
+        {
+            slot = Math.Max(pad, 1) - 1;
+            problem = pad < 0 || pad > FakePad.Count ? "pad 는 1~" + FakePad.Count + " 입니다" : null;
+            return problem == null;
+        }
+
+        // A+LeftShift — KeyCode 이름을 + 로 이어 함께 누른다(대소문자 무시). Pad.<이름> 은 그 번호 가상 패드의 글자다(Pad.Cross · Pad.A · Pad.Up · Pad.LX).
+        // pad 를 주면 1번 패드 키(Pad.<이름> · JoystickButton*)를 그 번호 패드 키(Joystick<n>Button*)로 보낸다. 키보드 키는 그대로.
+        private static bool Keys(string text, int pad, out KeyCode[] keys, out string problem)
         {
             var parts = (text ?? "").Split('+');
             keys = new KeyCode[parts.Length];
-            problem = null;
+            if (!PadSlot(pad, out var slot, out problem)) return false;
             for (var i = 0; i < parts.Length; i++)
             {
                 // Enum.TryParse 는 숫자(8 → Backspace) · 쉼표(A,B → 두 값을 OR)도 받는다 — 이름으로 있는 키만.
                 var name = parts[i].Trim();
                 if (name.StartsWith("Pad.", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!FakePad.TryKey(name, out keys[i], out problem)) return false;
+                    if (!FakePad.TryKey(name, slot, out keys[i], out problem)) return false;
                     continue;
                 }
-                if (!int.TryParse(name, out _) && name.IndexOf(',') < 0 && Enum.TryParse(name, true, out keys[i]) && keys[i] != KeyCode.None && Enum.IsDefined(typeof(KeyCode), keys[i])) continue;
+                if (!int.TryParse(name, out _) && name.IndexOf(',') < 0 && Enum.TryParse(name, true, out keys[i]) && keys[i] != KeyCode.None && Enum.IsDefined(typeof(KeyCode), keys[i]))
+                {
+                    var spot = keys[i] - KeyCode.JoystickButton0;
+                    if (spot >= 0 && spot < 20) keys[i] = FakePad.KeyOf(slot, spot);
+                    continue;
+                }
                 problem = "모르는 키입니다: " + parts[i] + " (KeyCode 이름 — Escape · Space · Return · A · Alpha1 · F1 · UpArrow · Mouse0 · JoystickButton0 …, 가상 패드의 글자는 Pad.Cross · Pad.A …, 여럿은 A+LeftShift)";
                 return false;
             }

@@ -3,7 +3,8 @@
   "features": [
     { "name": "rect", "summary": "find · find-all · find-at 답에 화면 사각형 rect 와 화면 크기 screen(SDK 0.8.0)" },
     { "name": "nested", "summary": "칸 경로의 [i] 원소([-1] 은 마지막) · .Count 길이 · members 컴포넌트.칸 펼치기 · members 목록 칸의 count(Unity SDK 0.14.0 · Godot SDK 0.2.0)" },
-    { "name": "keys", "summary": "칸 경로의 사전 키 — [\"키\"] 글자 키(Unity 는 열거 이름도) · 사전의 [n] 은 정수 키 · 사전 .Count 는 키 수(Unity SDK 0.17.0 · Godot SDK 0.5.0)" }
+    { "name": "keys", "summary": "칸 경로의 사전 키 — [\"키\"] 글자 키(Unity 는 열거 이름도) · 사전의 [n] 은 정수 키 · 사전 .Count 는 키 수(Unity SDK 0.17.0 · Godot SDK 0.5.0)" },
+    { "name": "multipad", "summary": "가상 패드 번호 — pad · key · key-down · key-up 의 pad(1~4). Godot 는 조이패드 이벤트의 device(Unity SDK 0.21.0 · Godot SDK 0.8.0)" }
   ],
   "commands": [
     { "name": "ping", "summary": "게임 답 · 엔진 · SDK 판 · 할 수 있는 명령과 기능(caps)", "args": {} },
@@ -71,7 +72,8 @@
       "args": {
         "key": { "type": "string", "required": true, "summary": "KeyCode 이름 — Escape · Space · Return · I · Alpha1 · Mouse0 · JoystickButton0, 여럿은 A+LeftShift. Pad.<이름> 은 지금 가상 패드의 글자(Pad.Cross · Pad.A · Pad.Up · Pad.LX) — 그 패드에 없는 이름은 거절한다" },
         "duration": { "type": "number", "required": false, "summary": "누르고 있는 초(0~8, 기본 0 — 한 프레임)" },
-        "power": { "type": "number", "required": false, "summary": "세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값" }
+        "power": { "type": "number", "required": false, "summary": "세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값" },
+        "pad": { "type": "number", "required": false, "summary": "가상 패드 번호 1~4(기본 1) — 패드 키(Pad.<이름> · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로" }
       }
     },
     {
@@ -291,13 +293,17 @@
       "summary": "키를 눌러 둔다 — key-up · input-reset 까지. A+LeftShift 처럼 여럿",
       "args": {
         "key": { "type": "string", "required": true, "summary": "KeyCode 이름 — 여럿은 A+LeftShift" },
-        "power": { "type": "number", "required": false, "summary": "세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값" }
+        "power": { "type": "number", "required": false, "summary": "세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값" },
+        "pad": { "type": "number", "required": false, "summary": "가상 패드 번호 1~4(기본 1) — 패드 키(Pad.<이름> · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로" }
       }
     },
     {
       "name": "key-up",
       "summary": "눌러 둔 키를 뗀다",
-      "args": { "key": { "type": "string", "required": true, "summary": "KeyCode 이름 — 여럿은 A+LeftShift" } }
+      "args": {
+        "key": { "type": "string", "required": true, "summary": "KeyCode 이름 — 여럿은 A+LeftShift" },
+        "pad": { "type": "number", "required": false, "summary": "가상 패드 번호 1~4(기본 1) — 패드 키(Pad.<이름> · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로" }
+      }
     },
     {
       "name": "tilt",
@@ -320,10 +326,11 @@
     { "name": "input-reset", "summary": "가짜 입력을 다 거둔다 — 눌러 둔 손가락 · 키 · 가짜 마우스 · 기울기", "args": {} },
     {
       "name": "pad",
-      "summary": "가상 패드 종류 — type 을 주면 앞 가상 패드를 없애고 그 콘솔 패드의 layout 으로 새로 만든다. 없으면 지금 패드와 붙은 패드 장치 목록만 답한다(Input System 게임만)",
+      "summary": "가상 패드 종류 — type 을 주면 그 번호의 앞 가상 패드를 없애고 그 콘솔 패드의 layout 으로 새로 만든다. 없으면 그 번호 패드 · 만든 패드 전부(pads) · 붙은 패드 장치 목록(devices)만 답한다(Input System 게임만)",
       "engines": ["unity"],
       "args": {
-        "type": { "type": "string", "required": false, "enum": ["xbox", "ps5", "ps4", "switch", "generic", "off"], "summary": "xbox · ps5 · ps4 · switch · generic(종류 없는 패드) · off(가상 패드 없음)" }
+        "type": { "type": "string", "required": false, "enum": ["xbox", "ps5", "ps4", "switch", "generic", "off"], "summary": "xbox · ps5 · ps4 · switch · generic(종류 없는 패드) · off(가상 패드 없음)" },
+        "pad": { "type": "number", "required": false, "summary": "가상 패드 번호 1~4(기본 1) — 다른 번호 패드는 그대로" }
       }
     },
     {

@@ -140,14 +140,15 @@ class Game:
         """
         return self.send('tap', {'x': x, 'y': y, 'count': count, 'interval': interval})
 
-    def key(self, key, *, duration=None, power=None):
+    def key(self, key, *, duration=None, power=None, pad=None):
         """키 누르기 — duration 동안(기본 한 프레임) 누르고 뗀다. A+LeftShift 처럼 + 로 여럿을 함께
 
         key: KeyCode 이름 — Escape · Space · Return · I · Alpha1 · Mouse0 · JoystickButton0, 여럿은 A+LeftShift. Pad.<이름> 은 지금 가상 패드의 글자(Pad.Cross · Pad.A · Pad.Up · Pad.LX) — 그 패드에 없는 이름은 거절한다
         duration: 누르고 있는 초(0~8, 기본 0 — 한 프레임)
         power: 세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값
+        pad: 가상 패드 번호 1~4(기본 1) — 패드 키(Pad.<이름> · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로
         """
-        return self.send('key', {'key': key, 'duration': duration, 'power': power})
+        return self.send('key', {'key': key, 'duration': duration, 'power': power, 'pad': pad})
 
     def screenshot(self, *, format=None):
         """게임이 프레임 끝에서 찍은 화면(JPEG · PNG base64)
@@ -389,20 +390,22 @@ class Game:
         """
         return self.send('scroll', {'dy': dy, 'dx': dx, 'target': target, 'x': x, 'y': y, 'camera': camera, 'duration': duration})
 
-    def key_down(self, key, *, power=None):
+    def key_down(self, key, *, power=None, pad=None):
         """키를 눌러 둔다 — key-up · input-reset 까지. A+LeftShift 처럼 여럿
 
         key: KeyCode 이름 — 여럿은 A+LeftShift
         power: 세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값
+        pad: 가상 패드 번호 1~4(기본 1) — 패드 키(Pad.<이름> · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로
         """
-        return self.send('key-down', {'key': key, 'power': power})
+        return self.send('key-down', {'key': key, 'power': power, 'pad': pad})
 
-    def key_up(self, key):
+    def key_up(self, key, *, pad=None):
         """눌러 둔 키를 뗀다
 
         key: KeyCode 이름 — 여럿은 A+LeftShift
+        pad: 가상 패드 번호 1~4(기본 1) — 패드 키(Pad.<이름> · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로
         """
-        return self.send('key-up', {'key': key})
+        return self.send('key-up', {'key': key, 'pad': pad})
 
     def tilt(self, x, y, z, *, duration=None):
         """기울이기 — duration 동안 가속도(Input.acceleration · Accelerometer)를 대신한다
@@ -427,12 +430,13 @@ class Game:
         """
         return self.send('input-reset')
 
-    def pad(self, *, type=None):
-        """가상 패드 종류 — type 을 주면 앞 가상 패드를 없애고 그 콘솔 패드의 layout 으로 새로 만든다. 없으면 지금 패드와 붙은 패드 장치 목록만 답한다(Input System 게임만)
+    def pad(self, *, type=None, pad=None):
+        """가상 패드 종류 — type 을 주면 그 번호의 앞 가상 패드를 없애고 그 콘솔 패드의 layout 으로 새로 만든다. 없으면 그 번호 패드 · 만든 패드 전부(pads) · 붙은 패드 장치 목록(devices)만 답한다(Input System 게임만)
 
         type: xbox · ps5 · ps4 · switch · generic(종류 없는 패드) · off(가상 패드 없음) — xbox · ps5 · ps4 · switch · generic · off
+        pad: 가상 패드 번호 1~4(기본 1) — 다른 번호 패드는 그대로
         """
-        return self.send('pad', {'type': type})
+        return self.send('pad', {'type': type, 'pad': pad})
 
     def logs(self, *, since=None):
         """게임 로그 전부(Log · Warning · Error · Assert · Exception, 최근 500개) — 40자 넘는 영숫자 토막(토큰)은 ***

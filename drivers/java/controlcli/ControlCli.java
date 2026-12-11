@@ -209,9 +209,9 @@ public class ControlCli {
 
     /** 키 누르기 — duration 동안(기본 한 프레임) 누르고 뗀다. A+LeftShift 처럼 + 로 여럿을 함께
      * @param key KeyCode 이름 — Escape · Space · Return · I · Alpha1 · Mouse0 · JoystickButton0, 여럿은 A+LeftShift. Pad.&lt;이름&gt; 은 지금 가상 패드의 글자(Pad.Cross · Pad.A · Pad.Up · Pad.LX) — 그 패드에 없는 이름은 거절한다
-     * @param options 고를 칸 — duration: 누르고 있는 초(0~8, 기본 0 — 한 프레임) / power: 세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값
+     * @param options 고를 칸 — duration: 누르고 있는 초(0~8, 기본 0 — 한 프레임) / power: 세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값 / pad: 가상 패드 번호 1~4(기본 1) — 패드 키(Pad.&lt;이름&gt; · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로
      */
-    public Map<String, Object> key(String key, Map<String, ?> options) { return send("key", fields(only(options, "duration", "power"), "key", key)); }
+    public Map<String, Object> key(String key, Map<String, ?> options) { return send("key", fields(only(options, "duration", "power", "pad"), "key", key)); }
 
     public Map<String, Object> key(String key) { return key(key, Map.of()); }
 
@@ -421,16 +421,19 @@ public class ControlCli {
 
     /** 키를 눌러 둔다 — key-up · input-reset 까지. A+LeftShift 처럼 여럿
      * @param key KeyCode 이름 — 여럿은 A+LeftShift
-     * @param options 고를 칸 — power: 세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값
+     * @param options 고를 칸 — power: 세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값 / pad: 가상 패드 번호 1~4(기본 1) — 패드 키(Pad.&lt;이름&gt; · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로
      */
-    public Map<String, Object> keyDown(String key, Map<String, ?> options) { return send("key-down", fields(only(options, "power"), "key", key)); }
+    public Map<String, Object> keyDown(String key, Map<String, ?> options) { return send("key-down", fields(only(options, "power", "pad"), "key", key)); }
 
     public Map<String, Object> keyDown(String key) { return keyDown(key, Map.of()); }
 
     /** 눌러 둔 키를 뗀다
      * @param key KeyCode 이름 — 여럿은 A+LeftShift
+     * @param options 고를 칸 — pad: 가상 패드 번호 1~4(기본 1) — 패드 키(Pad.&lt;이름&gt; · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로
      */
-    public Map<String, Object> keyUp(String key) { return send("key-up", fields(Map.of(), "key", key)); }
+    public Map<String, Object> keyUp(String key, Map<String, ?> options) { return send("key-up", fields(only(options, "pad"), "key", key)); }
+
+    public Map<String, Object> keyUp(String key) { return keyUp(key, Map.of()); }
 
     /** 기울이기 — duration 동안 가속도(Input.acceleration · Accelerometer)를 대신한다
      * @param x 가속도 x(g)
@@ -452,10 +455,10 @@ public class ControlCli {
      */
     public Map<String, Object> inputReset() { return send("input-reset", fields(Map.of())); }
 
-    /** 가상 패드 종류 — type 을 주면 앞 가상 패드를 없애고 그 콘솔 패드의 layout 으로 새로 만든다. 없으면 지금 패드와 붙은 패드 장치 목록만 답한다(Input System 게임만)
-     * @param options 고를 칸 — type: xbox · ps5 · ps4 · switch · generic(종류 없는 패드) · off(가상 패드 없음) — xbox · ps5 · ps4 · switch · generic · off
+    /** 가상 패드 종류 — type 을 주면 그 번호의 앞 가상 패드를 없애고 그 콘솔 패드의 layout 으로 새로 만든다. 없으면 그 번호 패드 · 만든 패드 전부(pads) · 붙은 패드 장치 목록(devices)만 답한다(Input System 게임만)
+     * @param options 고를 칸 — type: xbox · ps5 · ps4 · switch · generic(종류 없는 패드) · off(가상 패드 없음) — xbox · ps5 · ps4 · switch · generic · off / pad: 가상 패드 번호 1~4(기본 1) — 다른 번호 패드는 그대로
      */
-    public Map<String, Object> pad(Map<String, ?> options) { return send("pad", fields(only(options, "type"))); }
+    public Map<String, Object> pad(Map<String, ?> options) { return send("pad", fields(only(options, "type", "pad"))); }
 
     public Map<String, Object> pad() { return pad(Map.of()); }
 
@@ -550,7 +553,7 @@ public class ControlCli {
             case "mouse-move" -> mouseMove(without(a));
             case "scroll" -> scroll(num(a, "dy"), without(a, "dy"));
             case "key-down" -> keyDown(str(a, "key"), without(a, "key"));
-            case "key-up" -> keyUp(str(a, "key"));
+            case "key-up" -> keyUp(str(a, "key"), without(a, "key"));
             case "tilt" -> tilt(num(a, "x"), num(a, "y"), num(a, "z"), without(a, "x", "y", "z"));
             case "pointer" -> pointer(str(a, "target"), str(a, "event"));
             case "input-reset" -> inputReset();

@@ -162,7 +162,8 @@ public class Game
     /// <param name="key">KeyCode 이름 — Escape · Space · Return · I · Alpha1 · Mouse0 · JoystickButton0, 여럿은 A+LeftShift. Pad.&lt;이름&gt; 은 지금 가상 패드의 글자(Pad.Cross · Pad.A · Pad.Up · Pad.LX) — 그 패드에 없는 이름은 거절한다</param>
     /// <param name="duration">누르고 있는 초(0~8, 기본 0 — 한 프레임)</param>
     /// <param name="power">세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값</param>
-    public JsonObject Key(string key, double? duration = null, double? power = null) => Send("key", new() { ["key"] = key, ["duration"] = duration, ["power"] = power });
+    /// <param name="pad">가상 패드 번호 1~4(기본 1) — 패드 키(Pad.&lt;이름&gt; · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로</param>
+    public JsonObject Key(string key, double? duration = null, double? power = null, double? pad = null) => Send("key", new() { ["key"] = key, ["duration"] = duration, ["power"] = power, ["pad"] = pad });
 
     /// <summary>게임이 프레임 끝에서 찍은 화면(JPEG · PNG base64)</summary>
     /// <param name="format">jpg(기본 · 작다) 또는 png(무손실) — jpg · png</param>
@@ -323,11 +324,13 @@ public class Game
     /// <summary>키를 눌러 둔다 — key-up · input-reset 까지. A+LeftShift 처럼 여럿</summary>
     /// <param name="key">KeyCode 이름 — 여럿은 A+LeftShift</param>
     /// <param name="power">세기 -1~1(기본 1) — GetAxis 값 · JoystickButton16~19 는 스틱 값</param>
-    public JsonObject KeyDown(string key, double? power = null) => Send("key-down", new() { ["key"] = key, ["power"] = power });
+    /// <param name="pad">가상 패드 번호 1~4(기본 1) — 패드 키(Pad.&lt;이름&gt; · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로</param>
+    public JsonObject KeyDown(string key, double? power = null, double? pad = null) => Send("key-down", new() { ["key"] = key, ["power"] = power, ["pad"] = pad });
 
     /// <summary>눌러 둔 키를 뗀다</summary>
     /// <param name="key">KeyCode 이름 — 여럿은 A+LeftShift</param>
-    public JsonObject KeyUp(string key) => Send("key-up", new() { ["key"] = key });
+    /// <param name="pad">가상 패드 번호 1~4(기본 1) — 패드 키(Pad.&lt;이름&gt; · JoystickButton*)를 그 번호 패드로. 키보드 키는 그대로</param>
+    public JsonObject KeyUp(string key, double? pad = null) => Send("key-up", new() { ["key"] = key, ["pad"] = pad });
 
     /// <summary>기울이기 — duration 동안 가속도(Input.acceleration · Accelerometer)를 대신한다</summary>
     /// <param name="x">가속도 x(g)</param>
@@ -344,9 +347,10 @@ public class Game
     /// <summary>가짜 입력을 다 거둔다 — 눌러 둔 손가락 · 키 · 가짜 마우스 · 기울기</summary>
     public JsonObject InputReset() => Send("input-reset", new());
 
-    /// <summary>가상 패드 종류 — type 을 주면 앞 가상 패드를 없애고 그 콘솔 패드의 layout 으로 새로 만든다. 없으면 지금 패드와 붙은 패드 장치 목록만 답한다(Input System 게임만)</summary>
+    /// <summary>가상 패드 종류 — type 을 주면 그 번호의 앞 가상 패드를 없애고 그 콘솔 패드의 layout 으로 새로 만든다. 없으면 그 번호 패드 · 만든 패드 전부(pads) · 붙은 패드 장치 목록(devices)만 답한다(Input System 게임만)</summary>
     /// <param name="type">xbox · ps5 · ps4 · switch · generic(종류 없는 패드) · off(가상 패드 없음) — xbox · ps5 · ps4 · switch · generic · off</param>
-    public JsonObject Pad(string? type = null) => Send("pad", new() { ["type"] = type });
+    /// <param name="pad">가상 패드 번호 1~4(기본 1) — 다른 번호 패드는 그대로</param>
+    public JsonObject Pad(string? type = null, double? pad = null) => Send("pad", new() { ["type"] = type, ["pad"] = pad });
 
     /// <summary>게임 로그 전부(Log · Warning · Error · Assert · Exception, 최근 500개) — 40자 넘는 영숫자 토막(토큰)은 ***</summary>
     /// <param name="since">받아 둔 last — 그 번호 뒤만</param>
@@ -389,7 +393,7 @@ public class Game
         "type" => Type(S(a, "target")!, S(a, "text")!),
         "get" => Get(S(a, "target")!, S(a, "prop")!, inactive: B(a, "inactive")),
         "tap" => Tap(N(a, "x")!.Value, N(a, "y")!.Value, count: N(a, "count"), interval: N(a, "interval")),
-        "key" => Key(S(a, "key")!, duration: N(a, "duration"), power: N(a, "power")),
+        "key" => Key(S(a, "key")!, duration: N(a, "duration"), power: N(a, "power"), pad: N(a, "pad")),
         "screenshot" => Screenshot(format: S(a, "format")),
         "errors" => Errors(since: N(a, "since")),
         "layout" => Layout(target: S(a, "target")),
@@ -419,12 +423,12 @@ public class Game
         "long-press" => LongPress(target: S(a, "target"), x: N(a, "x"), y: N(a, "y"), camera: S(a, "camera"), duration: N(a, "duration")),
         "mouse-move" => MouseMove(target: S(a, "target"), x: N(a, "x"), y: N(a, "y"), camera: S(a, "camera"), duration: N(a, "duration")),
         "scroll" => Scroll(N(a, "dy")!.Value, dx: N(a, "dx"), target: S(a, "target"), x: N(a, "x"), y: N(a, "y"), camera: S(a, "camera"), duration: N(a, "duration")),
-        "key-down" => KeyDown(S(a, "key")!, power: N(a, "power")),
-        "key-up" => KeyUp(S(a, "key")!),
+        "key-down" => KeyDown(S(a, "key")!, power: N(a, "power"), pad: N(a, "pad")),
+        "key-up" => KeyUp(S(a, "key")!, pad: N(a, "pad")),
         "tilt" => Tilt(N(a, "x")!.Value, N(a, "y")!.Value, N(a, "z")!.Value, duration: N(a, "duration")),
         "pointer" => Pointer(S(a, "target")!, S(a, "event")!),
         "input-reset" => InputReset(),
-        "pad" => Pad(type: S(a, "type")),
+        "pad" => Pad(type: S(a, "type"), pad: N(a, "pad")),
         "logs" => Logs(since: N(a, "since")),
         "events" => Events(since: N(a, "since")),
         "sdk-log" => SdkLog(B(a, "on")!.Value),
