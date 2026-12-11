@@ -1,6 +1,6 @@
 // CLI 를 가짜 디바이스 팜 · 가짜 게임에 붙여 잡기 → 열기 → 액션 → Ran 줄 → 닫기 → 놓기를 돌려 본다
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -789,6 +789,52 @@ test('release 는 환경값 번호가 아니라 잡은 기록의 디바이스를
     await writeFile(join(own, 'held'), 'R2');
     await run(['release'], { env: { PLATFORM_APPIUM_URL: f.url }, dir: own });
     assert.ok(!f.held.has('R2'));
+  } finally {
+    f.server.close();
+  }
+});
+
+// 온라인 멀티 — PC 호스트와 폰을 세션 하나씩 잡아 한 스크립트에서 조작하고 함께 놓는다
+test('여러 디바이스 — 세션마다 따로 잡고(held-<세션> · ticket-<세션>) 따로 열어 조작하고, release --all 이 모두 놓는다', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  const records = async () => (await readdir(own)).filter((n) => /^(held|ticket|recording)/.test(n)).sort();
+  const as = (session: string, ...argv: string[]) => run([`-s=${session}`, ...argv], { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_APP: 'http://builds/qa.apk' }, dir: own });
+  try {
+    assert.match(await as('host', 'hold', '--pc'), /PC pc-pc1 잡음/);
+    assert.match(await as('p2', 'hold', '--udid', 'R2'), /폰 R2 잡음/);
+    assert.match(await as('default', 'hold', '--udid', 'R3'), /폰 R3 잡음/);
+    assert.deepEqual(await records(), ['held', 'held-host', 'held-p2', 'recording-host', 'ticket', 'ticket-host', 'ticket-p2']);
+    assert.equal(await readFile(join(own, 'held-host'), 'utf8'), 'pc-pc1');
+    assert.equal(await readFile(join(own, 'held-p2'), 'utf8'), 'R2');
+    await assert.rejects(as('session', 'hold'), /세션 이름 session 은 PC 녹화 기록\(held-session\)과 겹쳐/);
+
+    // 세션마다 자기 디바이스로 연다 — 호스트 PC 는 키 · 패드, 폰은 누르기
+    assert.match(await as('host', 'open', '--app', 'BossRoom'), /세션 host 열림 — .*\(VISION PC pc-pc1 · BossRoom\)/);
+    assert.match(await as('p2', 'open'), /세션 p2 열림 — .*\(디바이스 팜 R2\)/);
+    assert.match(await as('host', 'key', 'Return'), /^Ran: await game\.key\('Return'\)/);
+    assert.match(await as('p2', 'click', 'LoginButton'), /^Ran: await game\.click\('LoginButton'\)/);
+    assert.match(await as('host', 'ui-check', 'on'), /PC pc-pc1 UI 점검 켬/);
+    await as('host', 'close');
+    await as('p2', 'close');
+
+    const out = await as('host', 'release', '--all');
+    assert.match(out, /^3개 놓음\n/);
+    assert.match(out, /- 세션 host: PC pc-pc1 놓음/);
+    assert.match(out, /- 세션 p2: 폰 R2 놓음/);
+    assert.match(out, /- 세션 default: 폰 R3 놓음/);
+    assert.ok(!f.held.has('pc-pc1') && !f.held.has('R2') && !f.held.has('R3'));
+    assert.deepEqual(await records(), []);
+    assert.equal(await as('host', 'release', '--all'), '놓을 할당 기록이 없습니다');
+
+    // 하나를 못 놓아도 나머지는 놓고 실패를 모아 알린다
+    await as('a', 'hold', '--udid', 'R1');
+    await as('b', 'hold', '--udid', 'R2');
+    // a 의 할당이 풀린 뒤 다른 일이 R1 을 잡았다 — a 의 번호표로는 못 놓는다
+    f.held.delete('R1');
+    await run(['hold', '--udid', 'R1'], { env: { PLATFORM_APPIUM_URL: f.url }, dir: await mkdtemp(join(tmpdir(), 'control-cli-')) });
+    await assert.rejects(as('a', 'release', '--all'), /2개 중 1개를 못 놓았습니다\n- 세션 a: 실패 — .*번호표가 다릅니다.*\n- 세션 b: 폰 R2 놓음/);
+    assert.ok(f.held.has('R1') && !f.held.has('R2'));
   } finally {
     f.server.close();
   }
