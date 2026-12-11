@@ -723,6 +723,34 @@ const stepsFor = (s: Sample): Step[] => [
   },
   ...PADS.map(padStep),
   {
+    cmds: ['pad', 'key-down', 'key-up', 'input-reset', 'find', 'multipad'],
+    pad: 'generic',
+    label: 'C pad 1 · 2번 → pads 2개 · JoystickButton0 --pad 2 → InputText pads 01 · 1번 → 10 · off',
+    run: async (g) => {
+      try {
+        await g.pad('generic', { pad: 1 });
+        const made = await g.pad('generic', { pad: 2 });
+        same('pad 답의 2번', made.pad.type, 'generic');
+        same('pads', made.pads?.map((p) => `${p.pad} ${p.type}`), ['1 generic', '2 generic']);
+        same('가상 패드 장치 수', made.devices.filter((d) => !d.native).length, 2);
+        await shows(g, 'InputText', 'pads', '00');
+        await g.keyDown('JoystickButton0', { pad: 2 });
+        await shows(g, 'InputText', 'pads', '01');
+        await g.keyUp('JoystickButton0', { pad: 2 });
+        await shows(g, 'InputText', 'pads', '00');
+        await g.keyDown('JoystickButton0');
+        await shows(g, 'InputText', 'pads', '10');
+        await g.keyUp('JoystickButton0');
+      } finally {
+        await g.resetInput().catch(() => undefined);
+        await g.pad('off', { pad: 2 }).catch(() => undefined);
+        await g.pad('off').catch(() => undefined);
+      }
+      same('off 뒤 pads', (await g.pad()).pads, []);
+      await shows(g, 'InputText', 'pads', '-');
+    },
+  },
+  {
     cmds: ['tilt', 'find'],
     label: 'C tilt 0 v 0 → InputText tilt v',
     run: async (g) => {

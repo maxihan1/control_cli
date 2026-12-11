@@ -409,3 +409,23 @@
 - `search STR` 은 0개다. 사전 키는 값이 아니라 주소의 일부라 후보가 아니다
 - Godot CI 4.5.2 · 4.7.2 conform 첫째 · 둘째 모두 "통과 54 · 실패 0 · 미실행 10"(L4 때 53 에서 L5 줄 하나가 늘었다)
 - CI(sample run 46849557246) — 빌드 11개 통과, `conform-windows` 첫째 · 둘째 "통과 63 · 실패 0 · 미실행 1". cli · drivers · sdk-compile · godot 통과
+
+## 2026-12-11 — M1 설계 ([m1-plan.md](m1-plan.md))
+
+- 한 단계로 묶었다. 패드 번호(SDK)와 여러 디바이스(CLI)는 서로 안 닿지만, 요청이 하나("4인 P + 다중 디바이스")고 test_platform 이 둘을 같이 받는다
+- 사용자가 정한 것(질문 창 한 번). VISION 실물 확인도 한다 · Godot 도 패드 번호를 넣는다
+- Unity 2~4번 패드 키는 `Joystick<n>Button0~19` 다. KeyCode 에 이미 있어 `FakeKeys` 를 안 바꾸고, 옛 Input `GetKey(Joystick2Button0)` 도 그대로 맞는다. 1번은 하위 호환으로 `JoystickButton*` 그대로
+- 프로토콜 칸 `pad` 는 SDK 가 모르면 버리고 1번으로 보낸다. 틀린 패드를 조용히 누르지 않게 caps 기능 `multipad` 를 두고 CLI(`Game.call`)가 미리 거절한다
+- 할당 기록 이름은 test_platform `scripts/authoring-app-hold.ts` 가 읽는 형태(`held` · `held-<글자>` 와 옆의 `ticket` · `ticket-<글자>`)에 맞췄다. 거기서도 남은 할당으로 반납된다. 녹화 id 는 `held-` 로 시작하면 디바이스 기록으로 읽혀서 `recording-<세션>` 이다
+- 자기 할당 기록이 없는 세션은 기본 세션 기록을 쓴다. 처음에는 세션마다만 보게 했다가 cli.test 가 기본으로 hold 하고 `-s=b open` 하는 흐름에서 실패했다. test_platform 도 `.control-cli/held` 를 쥔 채 `-s=g` 로 쓴다
+- 빈 폰을 고르는 hold 를 동시에 부르면 같은 폰을 고를 수 있다. 고치지 않고 README 에 "차례로 · `--udid`" 로 적었다(두 번째가 409 로 거절되니 잘못 쥐지는 않는다)
+- 샘플 InputText 에 `pads`(Gamepad.all 차례로 패드마다 아래 단추 1 · 0)를 더했다. conform 은 1 · 2번을 만들고 `--pad 2` 누름이 `01` 로만 보이는지 본다
+
+## 2026-12-11 — M1 확인
+
+- CI(sample run 48739504352). 빌드 10개 통과, `conform-windows` 첫째 · 둘째 "통과 65 · 실패 0 · 미실행 1"(패드 번호 줄 통과). Godot 4.5.2 · 4.7.2 첫째 · 둘째 "통과 54 · 실패 0 · 미실행 12". cli · drivers · sdk-compile · godot 통과
+- 이 맥. CI 가 구운 macOS 샘플(6000.0.84f1 · Input System 1.11.2 · SDK 0.21.0) 새로 연 앱에서 conform 두 번 다 "통과 65 · 실패 0 · 미실행 1"(미실행은 일시정지). 패드 4개(xbox · ps5 · switch · generic)를 만들면 `devices` 가 가상 4개, 패드마다 아래 단추가 InputText `pads` 에 1000 · 0010 · 0001 · 1111 로 갔다. Switch 의 `Pad.A` 는 오른쪽 단추라 아래 단추 줄에 안 잡히는 게 맞다
+- 손으로 패드 4개를 만들고 끈 앱에 conform 을 돌렸을 때 한 번 "UI Toolkit 직접" 줄이 두 번 실패했다(SecondText 가 빈 채). 새 앱 · 패드 4개가 있을 때 · 누른 뒤 · 다 끈 뒤 모두 다시 안 났다. main 빌드(PR #66 · SDK 0.20.0)도 같은 맥에서 "via 끌기" 줄이 한 번 실패했다. 둘 다 이번 변경과 닿는 곳을 못 찾아 기록만 남긴다
+- VISION 은 이 맥 4723 이 안 떠 있어 `https://vision.maxihan.com/wd/hub` 로 붙었다. Commander 서버는 `49.50.143.197`(옛 101.79.19.193 은 22번이 닫혔다)
+- CAT 에 넣는 DLL. CAT 빌드 67 의 ControlCli.Runtime.dll 은 SDK 0.20.0 이고 instrument 폴더 이름만 `Packages\QAHubSDK` 다(코드는 main 과 같다 · `[ControlCli]` · `--control-cli-port`). 옛 Input 길(`get_touchCount`)이 들어 있어 Input 설정은 both 다. CAT `Managed` 의 UnityEngine*.dll · Unity.InputSystem · Unity.TextMeshPro · ControlCli.Id · netstandard · mscorlib · System · System.Core 를 참조로, 정의는 CONTROL_CLI · _TMP · _INPUTSYSTEM · _IMAGECONVERSION · _UITK · _PHYSICS · _PHYSICS2D · ENABLE_INPUT_SYSTEM · ENABLE_LEGACY_INPUT_MANAGER · UNITY_6000_3_OR_NEWER 까지로 dotnet 이 굽는다. 0.20.0 소스를 같은 방법으로 구워 견주면 Unity 가 붙이는 MonoScript 정보(UnitySourceGeneratedAssemblyMonoScriptTypes_v1) 말고 이름이 모두 같다. 스크립트는 `~/.claude/plans/cat-build67/sdk-0.21.0/make-controlcli-runtime.sh`
+

@@ -141,8 +141,14 @@ export class FakeGame {
   fingers = new Map<number, { node?: FakeNode; over?: FakeNode }>();
   /** 눌러 둔 키 → 세기 */
   held = new Map<string, number>();
-  /** 가상 패드 종류 — off 는 없음. 패드 키가 오면 generic 이 된다 */
-  pad = 'off';
+  /** 번호(0 이 1번)마다 가상 패드 종류 — off 는 없음. 그 번호 패드 키가 오면 generic 이 된다 */
+  padTypes = ['off', 'off', 'off', 'off'];
+  /** 만든 차례의 번호 — 게임이 보는 장치 차례(Gamepad.all). 다시 만들면 맨 뒤로 간다 */
+  padOrder: number[] = [];
+  /** 1번 패드 종류 */
+  get pad(): string {
+    return this.padTypes[0];
+  }
   /** ping 의 input · pads — 테스트가 옛 Input 빌드(old) · 콘솔 패드를 못 만드는 플랫폼(폰)을 흉내 낸다 */
   input: 'old' | 'new' | 'both' = 'new';
   pads = ['generic', 'ps5', 'ps4', 'switch', 'xbox'];
@@ -286,23 +292,36 @@ export class FakeGame {
     this.hovered = node;
   }
 
-  /** key 칸을 푼다 — Pad.<이름> 은 지금 패드의 글자를 자리(JoystickButton*)로. 그 패드에 없는 이름은 SDK 처럼 거절한다 */
+  /** 그 번호 패드 종류를 바꾼다 — SDK 처럼 다시 만든 패드는 장치 차례 맨 뒤로 */
+  private usePad(slot: number, type: string): void {
+    this.padTypes[slot] = type;
+    this.padOrder = this.padOrder.filter((n) => n !== slot);
+    if (type !== 'off') this.padOrder.push(slot);
+  }
+
+  /** key 칸을 푼다 — Pad.<이름> 은 그 번호(pad 칸, 기본 1) 패드의 글자를 자리 키로. 1번은 JoystickButton*, n번은 Joystick<n>Button*(SDK 와 같다). 그 패드에 없는 이름은 SDK 처럼 거절한다 */
   private padKeys(c: Command): string[] | { error: string } {
-    const names = [...(PAD_LABELS[this.pad] ?? Array.from({ length: 12 }, () => undefined)), ...PAD_COMMON];
+    const pad = (c.pad as number | undefined) ?? 1;
+    if (pad < 1 || pad > 4) return { error: 'pad 는 1~4 입니다' };
+    const slot = pad - 1;
+    const type = this.padTypes[slot];
+    const at = (n: number) => (slot === 0 ? `JoystickButton${n}` : `Joystick${pad}Button${n}`);
+    const names = [...(PAD_LABELS[type] ?? Array.from({ length: 12 }, () => undefined)), ...PAD_COMMON];
     const keys: string[] = [];
     for (const k of keysOf(c)) {
       if (!/^pad\./i.test(k)) {
-        keys.push(k);
+        const raw = /^JoystickButton(\d+)$/i.exec(k);
+        keys.push(raw ? at(Number(raw[1])) : k);
         continue;
       }
       const n = names.findIndex((x) => x?.toLowerCase() === k.slice(4).toLowerCase());
       const usable = names.filter((x) => x !== undefined).map((x) => `Pad.${x}`).join(' · ');
       if (n < 0)
-        return { error: PAD_LABELS[this.pad] ? `${this.pad} 패드에 없는 이름입니다: ${k} (쓸 수 있는 이름 — ${usable})` : `${k} 는 콘솔 패드를 골라야 씁니다(pad xbox · ps5 · ps4 · switch) — 지금 쓸 수 있는 이름: ${usable}` };
-      keys.push(`JoystickButton${n}`);
+        return { error: PAD_LABELS[type] ? `${type}${slot ? ` ${pad}번` : ''} 패드에 없는 이름입니다: ${k} (쓸 수 있는 이름 — ${usable})` : `${k} 는${slot ? ` ${pad}번` : ''} 콘솔 패드를 골라야 씁니다(pad xbox · ps5 · ps4 · switch) — 지금 쓸 수 있는 이름: ${usable}` };
+      keys.push(at(n));
     }
     // 패드를 안 골랐으면 종류 없는 패드로 — 옛 Input 빌드는 가상 패드가 없다.
-    if (this.pad === 'off' && this.input !== 'old' && keys.some((k) => /^JoystickButton\d+$/.test(k))) this.pad = 'generic';
+    if (type === 'off' && this.input !== 'old' && keys.some((k) => /^Joystick\d?Button\d+$/.test(k))) this.usePad(slot, 'generic');
     return keys;
   }
 
@@ -536,16 +555,21 @@ export class FakeGame {
       }
       case 'pad': {
         if (this.input === 'old') return { ok: false, error: '이 게임은 Input System 을 쓰지 않아 가상 패드를 만들 수 없습니다' };
+        const pad = (c.pad as number | undefined) ?? 1;
+        if (pad < 1 || pad > 4) return { ok: false, error: 'pad 는 1~4 입니다' };
+        const slot = pad - 1;
         const type = c.type as string | undefined;
         if (type !== undefined) {
           if (!PAD_TYPES.includes(type)) return { ok: false, error: `type 은 ${PAD_TYPES.join(' · ')} 중 하나입니다` };
           if (type !== 'off' && !this.pads.includes(type)) return { ok: false, error: `이 플랫폼에서는 ${type} 패드를 만들 수 없습니다 — 만들 수 있는 종류: ${this.pads.join(' · ')}` };
-          this.pad = type;
+          this.usePad(slot, type);
           this.onInput?.();
         }
-        if (this.pad === 'off') return { ok: true, pad: { type: 'off' }, devices: [] };
-        const layout = PAD_LAYOUT[this.pad];
-        return { ok: true, pad: { type: this.pad, layout, buttons: Object.fromEntries(PAD_SPOTS.map((spot, i) => [spot, padShown(this.pad)[i]])) }, devices: [{ layout, native: false }] };
+        const now = this.padTypes[slot];
+        const pads = [0, 1, 2, 3].filter((n) => this.padTypes[n] !== 'off').map((n) => ({ pad: n + 1, type: this.padTypes[n], layout: PAD_LAYOUT[this.padTypes[n]] }));
+        const devices = this.padOrder.map((n) => ({ layout: PAD_LAYOUT[this.padTypes[n]], native: false }));
+        if (now === 'off') return { ok: true, pad: { type: 'off' }, pads, devices };
+        return { ok: true, pad: { type: now, layout: PAD_LAYOUT[now], buttons: Object.fromEntries(PAD_SPOTS.map((spot, i) => [spot, padShown(now)[i]])) }, pads, devices };
       }
       case 'tilt':
         if (Math.abs(c.y as number) > 10) this.tilted = Math.round(c.y as number);
@@ -665,7 +689,9 @@ function inputLine(g: FakeGame): string {
   const has = (...k: string[]) => k.some((x) => g.held.has(x));
   const axis = has('RightArrow', 'D') ? 1 : has('LeftArrow', 'A') ? -1 : Math.round(g.held.get('JoystickButton16') ?? 0);
   const keys = ['A', 'LeftShift', 'W'].filter((k) => g.held.has(k)).join(' ') || '-';
-  return `fingers ${g.fingers.size} · keys ${keys} · axis ${axis} · fire ${has('LeftControl', 'JoystickButton0') ? 1 : 0} · tilt ${g.tilted ?? '-'}`;
+  // pads — 게임이 보는 차례(Gamepad.all)로 패드마다 아래 단추를 눌렀나(1 · 0), 패드가 없으면 -
+  const pads = g.padOrder.map((n) => (g.held.has(n ? `Joystick${n + 1}Button0` : 'JoystickButton0') ? 1 : 0)).join('') || '-';
+  return `fingers ${g.fingers.size} · keys ${keys} · axis ${axis} · fire ${has('LeftControl', 'JoystickButton0') ? 1 : 0} · tilt ${g.tilted ?? '-'} · pads ${pads}`;
 }
 
 /** 표준 화면 PadText 흉내 — sample InputProbe 의 패드 줄과 같은 꼴. 확인 · 취소는 Switch 만 오른쪽이 확인이다 */

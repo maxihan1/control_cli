@@ -112,11 +112,9 @@ namespace ControlCli
         private static void PublishKeys()
         {
             var keys = new List<Key>();
-            var padUsed = false;
             foreach (var kv in FakeKeys.All)
             {
                 if (TryKey(kv.Key, out var key)) keys.Add(key);
-                else padUsed |= FakePad.Is(kv.Key);
             }
             if (keys.Count > 0 || _keysSent)
             {
@@ -124,7 +122,7 @@ namespace ControlCli
                 _keysSent = keys.Count > 0;
                 Queued();
             }
-            if (padUsed || FakePad.Sent) FakePad.Publish();
+            FakePad.PublishAll();
         }
 
         private static void PublishTilt()

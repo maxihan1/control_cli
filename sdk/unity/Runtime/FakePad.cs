@@ -1,4 +1,4 @@
-// 콘솔별 가상 패드 — 종류(xbox · ps5 · ps4 · switch · generic)를 고르면 그 패드의 장치 설명으로 Input System 장치를 만들고, 누른 JoystickButton 을 늘 그 장치에 넣는다. Pad.<이름> 이름표도 여기서 자리로 바꾼다
+// 콘솔별 가상 패드 4개 — 번호(1~4)마다 종류(xbox · ps5 · ps4 · switch · generic)를 고르면 그 패드의 장치 설명으로 Input System 장치를 만들고, 누른 패드 키를 그 번호 장치에 넣는다. Pad.<이름> 이름표도 여기서 자리로 바꾼다
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -14,8 +14,10 @@ namespace ControlCli
 {
     internal static class FakePad
     {
-        // 지금 가상 패드 — off 는 없음. 그 상태에서 패드 키가 오면 generic 을 만든다.
-        public static string Type { get; private set; } = "off";
+        // 패드 수 — 1번은 JoystickButton0~19, n번(2~4)은 Joystick<n>Button0~19 를 그 패드의 키로 쓴다(KeyCode 에 이미 있는 이름).
+        public const int Count = 4;
+        // 번호마다 지금 가상 패드(0 이 1번) — off 는 없음. 그 상태에서 패드 키가 오면 generic 을 만든다.
+        private static readonly string[] Kinds = { "off", "off", "off", "off" };
 
         private static readonly string[] Types = { "xbox", "ps5", "ps4", "switch", "generic", "off" };
         // 어느 패드든 같은 이름 — JoystickButton12~19(십자키 · 왼 스틱 x · y · 오른 스틱 x · y).
@@ -34,11 +36,30 @@ namespace ControlCli
             }
         }
 
-        // Pad.<이름> → 자리(JoystickButton*). 지금 패드에 없는 글자는 거절한다 — 플랫폼을 섞어 쓴 케이스가 다른 자리를 누르고 통과하지 않게.
-        public static bool TryKey(string name, out KeyCode key, out string problem)
+        // 그 번호(0 이 1번) 패드의 자리 i 키
+        public static KeyCode KeyOf(int slot, int i) => slot == 0 ? KeyCode.JoystickButton0 + i : KeyCode.Joystick1Button0 + slot * 20 + i;
+
+        // 패드 키면 번호(0 이 1번)와 자리 — JoystickButton* · Joystick1Button* 은 1번, Joystick2~4Button* 은 그 번호. 아니면 false.
+        public static bool SlotOf(KeyCode code, out int slot, out int i)
+        {
+            slot = 0;
+            i = code - KeyCode.JoystickButton0;
+            if (i >= 0 && i < 20) return true;
+            var n = code - KeyCode.Joystick1Button0;
+            slot = n / 20;
+            i = n % 20;
+            return n >= 0 && slot < Count;
+        }
+
+        // 패드 키(1~4번 JoystickButton)인가 — FakeInputSystem 이 키보드 키와 가른다.
+        public static bool Is(KeyCode code) => SlotOf(code, out _, out _);
+
+        // Pad.<이름> → 그 번호 패드의 자리 키. 그 패드에 없는 글자는 거절한다 — 플랫폼을 섞어 쓴 케이스가 다른 자리를 누르고 통과하지 않게.
+        public static bool TryKey(string name, int slot, out KeyCode key, out string problem)
         {
             var label = name.Substring(4);
-            var labels = Labels(Type);
+            var type = Kinds[slot];
+            var labels = Labels(type);
             var usable = new List<string>();
             for (var i = 0; i < 20; i++)
             {
@@ -46,7 +67,7 @@ namespace ControlCli
                 if (known == null) continue;
                 if (string.Equals(known, label, StringComparison.OrdinalIgnoreCase))
                 {
-                    key = KeyCode.JoystickButton0 + i;
+                    key = KeyOf(slot, i);
                     problem = null;
                     return true;
                 }
@@ -54,17 +75,16 @@ namespace ControlCli
             }
             key = KeyCode.None;
             var names = string.Join(" · ", usable);
-            problem = labels != null ? Type + " 패드에 없는 이름입니다: " + name + " (쓸 수 있는 이름 — " + names + ")"
-                : name + " 는 콘솔 패드를 골라야 씁니다(pad xbox · ps5 · ps4 · switch) — 지금 쓸 수 있는 이름: " + names;
+            var which = slot == 0 ? "" : " " + (slot + 1) + "번";
+            problem = labels != null ? type + which + " 패드에 없는 이름입니다: " + name + " (쓸 수 있는 이름 — " + names + ")"
+                : name + " 는" + which + " 콘솔 패드를 골라야 씁니다(pad xbox · ps5 · ps4 · switch) — 지금 쓸 수 있는 이름: " + names;
             return false;
         }
 
 #if CONTROL_CLI_INPUTSYSTEM && ENABLE_INPUT_SYSTEM
-        private static Gamepad _device;
-        // 한 번이라도 누른 상태를 보냈으면 다 뗄 때도 보낸다.
-        private static bool _sent;
-
-        public static bool Sent => _sent;
+        private static readonly Gamepad[] Devices = new Gamepad[Count];
+        // 번호마다 한 번이라도 누른 상태를 보냈으면 다 뗄 때도 보낸다.
+        private static readonly bool[] Sent = new bool[Count];
 
         // 이 빌드 · 이 플랫폼에서 만들 수 있는 종류 — ping 의 pads.
         public static List<string> Makeable()
@@ -99,8 +119,8 @@ namespace ControlCli
         private static InputDeviceDescription Hid(int vendor, int product) =>
             new InputDeviceDescription { interfaceName = "HID", capabilities = "{\"vendorId\":" + vendor + ",\"productId\":" + product + "}" };
 
-        // 종류를 바꾼다 — 앞 가상 패드를 없애고 새로 만든다. 못 만들면 까닭을 돌려주고 앞 패드는 그대로 둔다(비슷한 layout 으로 몰래 바꾸지 않는다).
-        public static string Use(string type)
+        // 그 번호(0 이 1번) 패드의 종류를 바꾼다 — 그 번호의 앞 가상 패드를 없애고 새로 만든다. 못 만들면 이유를 돌려주고 앞 패드는 그대로 둔다(비슷한 layout 으로 몰래 바꾸지 않는다).
+        public static string Use(string type, int slot)
         {
             type = (type ?? "").ToLowerInvariant();
             if (Array.IndexOf(Types, type) < 0) return "type 은 " + string.Join(" · ", Types) + " 중 하나입니다";
@@ -110,12 +130,12 @@ namespace ControlCli
                 made = Make(type, out var problem);
                 if (made == null) return problem;
             }
-            if (_device != null && _device.added) InputSystem.RemoveDevice(_device);
-            _device = made;
-            Type = type;
-            _sent = false;
+            if (Devices[slot] != null && Devices[slot].added) InputSystem.RemoveDevice(Devices[slot]);
+            Devices[slot] = made;
+            Kinds[slot] = type;
+            Sent[slot] = false;
             // 만들자마자 지금 눌린 상태(없으면 중립)를 보낸다 — Switch 는 빈 상태가 스틱을 끝까지 꺾은 값으로 읽힌다.
-            if (made != null) Publish();
+            if (made != null) Publish(slot);
             return null;
         }
 
@@ -145,27 +165,34 @@ namespace ControlCli
             return null;
         }
 
-        // 패드 키(JoystickButton0~19)인가 — FakeInputSystem 이 키보드 키와 가른다.
-        public static bool Is(KeyCode code) => code >= KeyCode.JoystickButton0 && code <= KeyCode.JoystickButton19;
-
         // 누른 패드 키 전부를 한 상태로 — 실물 패드가 꽂혀 있어도 늘 자기 장치에 보낸다(실물은 상태 형식이 달라 그리로 보낸 입력은 버려진다).
         // AltTester 와 같은 짝 — JoystickButton0~15 는 버튼(6 · 7 은 방아쇠 값), 16~19 는 왼 스틱 x · y · 오른 스틱 x · y(값 = 세기).
-        public static void Publish()
+        // 번호마다 — 누른 패드 키가 있거나 앞에 보낸 적이 있는 패드만.
+        public static void PublishAll()
+        {
+            var used = new bool[Count];
+            foreach (var kv in FakeKeys.All)
+                if (SlotOf(kv.Key, out var slot, out _)) used[slot] = true;
+            for (var slot = 0; slot < Count; slot++)
+                if (used[slot] || Sent[slot]) Publish(slot);
+        }
+
+        private static void Publish(int slot)
         {
             // 게임이 장치를 없앴으면 같은 종류로 다시 만든다. 못 만들면(그럴 일은 없다) 보내지 않는다.
-            if (_device == null || !_device.added)
+            if (Devices[slot] == null || !Devices[slot].added)
             {
-                _device = Make(Type == "off" ? "generic" : Type, out _);
-                if (_device == null) return;
-                if (Type == "off") Type = "generic";
+                Devices[slot] = Make(Kinds[slot] == "off" ? "generic" : Kinds[slot], out _);
+                if (Devices[slot] == null) return;
+                if (Kinds[slot] == "off") Kinds[slot] = "generic";
             }
-            var pad = _device;
+            var pad = Devices[slot];
             var held = new float[20];
             var any = false;
             foreach (var kv in FakeKeys.All)
             {
-                if (!Is(kv.Key)) continue;
-                held[kv.Key - KeyCode.JoystickButton0] = kv.Value;
+                if (!SlotOf(kv.Key, out var at, out var i) || at != slot) continue;
+                held[i] = kv.Value;
                 any = true;
             }
             // 형식이 layout 마다 다르다 — 지금 상태를 복사한 전체 상태 이벤트에 control 로 값을 쓴다. PS 계열은 바뀐 칸만 보낸 이벤트를 버린다.
@@ -183,7 +210,7 @@ namespace ControlCli
                 Axis(pad.rightStick.y, held[19], ptr);
                 InputSystem.QueueEvent(ptr);
             }
-            _sent = any;
+            Sent[slot] = any;
             FakeInputSystem.Queued();
         }
 
@@ -230,12 +257,12 @@ namespace ControlCli
             public int productId;
         }
 
-        // pad 답 — 지금 가상 패드(종류 · layout · 그 layout 이 주는 버튼 표시 이름)와 붙은 패드 · 조이스틱 전부.
+        // pad 답 — 물은 번호의 가상 패드(종류 · layout · 그 layout 이 주는 버튼 표시 이름), 만든 가상 패드 전부(pads), 붙은 패드 · 조이스틱 전부(devices, 게임이 보는 차례).
         // devices 는 Steam Input · 변환 도구가 끼어 실물 패드가 다른 layout 으로 보이는 것을 시험 실패와 가르는 근거다.
-        public static string Reply()
+        public static string Reply(int slot)
         {
-            var sb = new StringBuilder("{\"ok\":true,\"pad\":{\"type\":").Append(Json.Str(Type));
-            var pad = _device != null && _device.added ? _device : null;
+            var sb = new StringBuilder("{\"ok\":true,\"pad\":{\"type\":").Append(Json.Str(Kinds[slot]));
+            var pad = Devices[slot] != null && Devices[slot].added ? Devices[slot] : null;
             if (pad != null)
             {
                 sb.Append(",\"layout\":").Append(Json.Str(pad.layout)).Append(",\"buttons\":{");
@@ -245,7 +272,15 @@ namespace ControlCli
                     sb.Append(i > 0 ? "," : "").Append('"').Append(spots[i]).Append("\":").Append(Json.Str(controls[i].displayName));
                 sb.Append('}');
             }
-            sb.Append("},\"devices\":[");
+            sb.Append("},\"pads\":[");
+            var listed = false;
+            for (var i = 0; i < Count; i++)
+            {
+                if (Devices[i] == null || !Devices[i].added) continue;
+                sb.Append(listed ? "," : "").Append("{\"pad\":").Append(i + 1).Append(",\"type\":").Append(Json.Str(Kinds[i])).Append(",\"layout\":").Append(Json.Str(Devices[i].layout)).Append('}');
+                listed = true;
+            }
+            sb.Append("],\"devices\":[");
             var first = true;
             foreach (var device in InputSystem.devices)
             {
