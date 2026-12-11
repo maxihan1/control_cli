@@ -110,6 +110,25 @@ npx control-cli release                           # 폰을 놓는다 — 팜이 
 
 `-s=<이름>` 으로 세션을 여럿 둔다(기본 `default`). 세션 파일 · 화면 파일은 `.control-cli/` 에 떨어진다.
 
+### 여러 디바이스 — 한 스크립트에서 PC · 폰을 같이
+
+세션 하나가 디바이스 하나다. 세션마다 `hold` 하면 할당 기록도 세션마다 따로 남아(`held-<세션>` · `ticket-<세션>`, 기본 세션은 `held` · `ticket`) PC 와 폰을 섞어 여러 대를 같이 쥔다. 입력은 디바이스마다 맞는 것을 쓴다. PC 는 `key` · `pad`, 폰은 `click` · `drag` · `tap` 이다. 온라인 멀티(호스트가 띄운 코드로 다른 디바이스가 참가)는 이렇게 간다.
+
+```bash
+npx control-cli -s=host hold --pc && npx control-cli -s=host open --app CatsGoQA   # 호스트 PC
+npx control-cli -s=p2 hold && npx control-cli -s=p2 open --app <QA APK 주소>         # 참가 폰
+npx control-cli -s=host text RelayCodeText                                           # 호스트가 띄운 참가 코드
+npx control-cli -s=p2 type JoinCodeInput <코드> && npx control-cli -s=p2 click JoinButton
+npx control-cli -s=host close && npx control-cli -s=p2 close
+npx control-cli release --all                                                        # 세션마다 잡은 PC · 폰을 모두 놓는다
+```
+
+- 빈 폰을 고르는 `hold` 를 동시에 여럿 부르면 같은 폰을 고를 수 있다. 하나씩 차례로 부르거나 `--udid` 로 고른다
+- 자기 할당 기록이 없는 세션은 기본 세션 기록을 쓴다. 기본 세션으로 잡고 `-s=g open` 으로 여는 흐름은 전처럼 돈다
+- `release --all` 은 하나를 못 놓아도 나머지를 놓고, 못 놓은 세션을 모아 종료 코드 1 로 알린다
+- 세션 이름 `session` 은 hold 에 못 쓴다(PC 녹화 기록 `held-session` 과 겹친다)
+- 한 VISION PC 에 게임을 둘 띄우는 것은 VISION PC 에이전트가 포트를 받아야 된다([docs/roadmap/l4-plan.md](docs/roadmap/l4-plan.md) 마지막 절). 내 컴퓨터 PC 게임은 `open --pc --port` 로 지금 된다(아래 "한 PC 에 클라이언트 여럿")
+
 ### 루프 — 디바이스 팜의 윈도우 PC
 
 디바이스 팜(VISION)에 윈도우 PC 가 `pc-<이름>` 기기로 붙어 있으면 폰처럼 잡고 쓴다(Devicefarm ADR-061). PC 에 CLI · 러너를 깔지 않는다 — Appium 만 빠지고 나머지는 폰 길과 같다.
@@ -286,7 +305,7 @@ npx control-cli open --relay                                       # 세션 … 
 | `tilt <x> <y> <z> [--duration <초>]` | 기울이기 — `duration`(기본 한 프레임) 동안 가속도(`Input.acceleration` · Accelerometer)를 대신하고 끝나면 놓는다 | `game.tilt([0, -1, 0], { duration: 1 })` |
 | `pointer <ref\|주소> <down\|up\|enter\|exit>` | GameObject 하나에 Pointer 이벤트를 바로 보낸다(EventSystem 처리기 — 부모로 안 올리고 `OnMouse*` 도 안 보낸다). UI Toolkit 요소는 거절 | `game.pointer('HoldBox', 'down')` |
 | `input-reset` | 가짜 입력을 다 거둔다 — 눌러 둔 손가락(취소) · 키 · 가짜 마우스 · 기울기. 가상 패드 종류는 그대로 둔다 | `game.resetInput()` |
-| `pad [xbox\|ps5\|ps4\|switch\|generic\|off]` | 가상 패드 종류 — 그 콘솔 패드로 바꾼다. 종류 없이 부르면 지금 패드와 붙은 패드 장치만 답한다(SDK 0.12.0 · Input System 게임) | `game.pad('ps5')` |
+| `pad [xbox\|ps5\|ps4\|switch\|generic\|off] [--pad <1~4>]` | 가상 패드 종류 — 그 번호(기본 1) 패드를 그 콘솔 패드로 바꾼다. 종류 없이 부르면 지금 패드 · 만든 패드 전부 · 붙은 패드 장치만 답한다(SDK 0.12.0 · Input System 게임, 번호는 Unity SDK 0.21.0). `key` · `key-down` · `key-up` 의 `--pad <n>` 은 패드 키를 n번 패드로 보낸다(아래 "가상 패드") | `game.pad('ps5')` · `game.pad('generic', { pad: 2 })` · `game.keyDown('Pad.A', { pad: 2 })` |
 | `ping` · `tree` | 게임 답 · 켜진 오브젝트 트리 JSON | 없음 |
 | `snapshot [--png]` | 줄인 목록 + 스크린샷 파일 — `--png` 은 Appium 이 없는 길(PC · iOS · USB)에서 게임이 PNG 로 찍는다(SDK 0.5.0) | 없음 |
 | `conform` | 표준 화면(샘플)에 명령을 차례로 보내 기대값과 견준다 — `open` 바로 뒤에. 게임 SDK 의 `caps` 에 없는 명령 줄과 앱을 뒤로 보낼 길이 없는 일시정지 줄(PC · iPhone)은 미실행, 실패가 있으면 종료 코드 1. 결과 줄은 「통과 N · 실패 N · 미실행 N」 | 없음 |
@@ -354,6 +373,21 @@ npx control-cli pad off              # 가상 패드를 없앤다
 - `ping` 의 `pads` 가 이 빌드에서 만들 수 있는 종류다. 옛 Input Manager 만 쓰는 게임은 빈 목록이고 `pad` 가 실패한다. Android · iOS · WebGL 은 `generic` 뿐이고, Linux 는 `xbox` 가 없다
 - Switch 의 `ZL` · `ZR` 는 디지털이라 `power` 0.5 도 끝까지 누른 것으로 읽힌다. Rewired · Steam Input 으로 패드를 읽는 게임은 Input System 의 가상 장치를 보지 못한다
 - Godot SDK 에는 `pad` 가 없다(`commands.json` 의 `engines`)
+
+로컬 멀티(한 화면을 나눠 여럿이 하는 게임)는 패드를 사람 수만큼 만든다. 번호 1~4 마다 따로 만들고, 패드 키에 `--pad <n>` 을 붙이면 그 번호 패드로 간다. 번호가 없으면 1번이다(Unity SDK 0.21.0 · Godot SDK 0.8.0 · caps `multipad`, 옛 SDK 는 CLI 가 미리 거절한다).
+
+```bash
+npx control-cli pad xbox --pad 1                  # 1P
+npx control-cli pad xbox --pad 2                  # 2P — 1번은 그대로
+npx control-cli pad generic --pad 3 && npx control-cli pad generic --pad 4
+npx control-cli pad                               # - 만든 패드: 1번 xbox · … · 4번 generic · Gamepad
+npx control-cli key Pad.A --pad 2                 # 2P 가 A — Ran: await game.key('Pad.A', { pad: 2 })
+npx control-cli key-down Pad.LX --pad 3 --power 1 # 3P 왼 스틱 오른쪽
+```
+
+- 게임은 패드를 장치 차례(`Gamepad.all`)로 받는다. 인원수를 정하기 전에 1번부터 차례로 만들어 두면 차례가 번호와 같다. 중간 번호를 다시 만들면 그 패드는 맨 뒤로 간다. `pad` 답의 `devices` 차례가 게임이 보는 차례다
+- Unity 는 2~4번 패드 키가 `Joystick<n>Button0~19` 이다. 옛 Input `GetKey(KeyCode.Joystick2Button0)` 도 맞고, 키 이름으로 `key Joystick2Button0` 처럼 바로 써도 된다
+- Godot 는 가상 장치를 만들 수 없어 조이패드 이벤트의 `device` 를 n−1 로 나눠 보낸다(`JoystickButton*` · `Joystick<n>Button*`). `Input.get_connected_joypads()` 에는 안 보여서, 연결된 패드 목록으로 자리를 정하는 게임은 이 길로 못 나눈다
 
 ### 창 훑기
 
@@ -480,7 +514,7 @@ robot --pythonpath drivers/python --variable GAME:tcp://127.0.0.1:13100 drivers/
 
 | `cmd` | 칸 | 답 |
 |---|---|---|
-| `ping` | | `{ok, app, version, engine, engineVersion, sdkVersion, protocol, input, pads, caps}` — `engine` 부터는 protocol 2(SDK 0.3.0)부터. `input`(`old` · `new` · `both` — 게임이 읽는 입력)과 `pads`(만들 수 있는 가상 패드 종류)는 Unity SDK 0.12.0 부터. `caps` 는 명령 이름 뒤에 기능 이름(`commands.json` 의 `features` — `rect` 는 SDK 0.8.0, `nested` 는 Unity SDK 0.14.0 · Godot SDK 0.2.0, `keys` 는 Unity SDK 0.17.0 · Godot SDK 0.5.0)을 싣는다. CLI 는 `open` 때 받은 `caps` 밖 명령을 보내지 않고 거절한다. 명령 정의는 `protocol/commands.json` |
+| `ping` | | `{ok, app, version, engine, engineVersion, sdkVersion, protocol, input, pads, caps}` — `engine` 부터는 protocol 2(SDK 0.3.0)부터. `input`(`old` · `new` · `both` — 게임이 읽는 입력)과 `pads`(만들 수 있는 가상 패드 종류)는 Unity SDK 0.12.0 부터. `caps` 는 명령 이름 뒤에 기능 이름(`commands.json` 의 `features` — `rect` 는 SDK 0.8.0, `nested` 는 Unity SDK 0.14.0 · Godot SDK 0.2.0, `keys` 는 Unity SDK 0.17.0 · Godot SDK 0.5.0, `multipad` 는 Unity SDK 0.21.0 · Godot SDK 0.8.0)을 싣는다. CLI 는 `open` 때 받은 `caps` 밖 명령을 보내지 않고 거절한다. 명령 정의는 `protocol/commands.json` |
 | `tree` | | `{ok, scene, screen:[w,h], tree:[{name, text?, kind?, interactable?, visible?, children?}]}` — 켜진 오브젝트만. `kind` 는 Selectable 종류(Button · Toggle · InputField · TMP_InputField …), Selectable 없이 누름을 받는 컴포넌트(`IPointerClickHandler` · `IPointerDownHandler` — EventTrigger · OnScreenButton · 게임 스크립트) 또는 UI Toolkit 컨트롤(Button · Toggle · RadioButton · TextField · DropdownField · Slider). `text` 는 Text · InputField · TextMeshPro(TMP_Text · TMP_InputField) · UI Toolkit(TextElement · TextField). UI Toolkit 은 숨은 요소(display none · 안 보임)를 빼고 컨트롤 속은 내보내지 않는다. 비밀번호 칸 글자는 `***`. `visible` 은 화면에 보이는지다(Unity SDK 0.20.0). 켜졌어도 CanvasGroup 투명도를 곱해 0.01 이하 · 그리는 Canvas(가장 가까운 조상 Canvas)가 꺼짐 · 화면 사각형이 화면과 안 겹침 · lossyScale x 나 y 가 0 이면 `false` 다. RectTransform 이 없는 3D 오브젝트는 화면 자리를 안 보고, UI Toolkit 요소는 화면 자리만 본다 |
 | `find` | `target` · `inactive`? · `camera`? | `{ok, found:false}` 또는 `{ok, found:true, path, text?, interactable?, id?, x?, y?, rect?, screen?, active?}` — 여럿이 맞거나 꼴이 틀리면 실패. `text` 는 누를 것에 제 글자가 없으면 켜진 자식 중 첫 글자(트리 · `@text` 는 제 글자만). `id` 는 게임 오브젝트만, `x` · `y` 는 켜지고 화면에 비친 것만, `active:false` 는 `inactive` 로 찾은 꺼진 것. 선택자 · `inactive` · `camera` 는 SDK 0.5.0 부터. `rect` · `screen` 은 아래 「화면 사각형」 |
 | `find-all` | `target` · `inactive`? · `camera`? | `{ok, found:[…]}` — `find` 의 칸 목록, 없으면 빈 목록 |
@@ -490,7 +524,7 @@ robot --pythonpath drivers/python --variable GAME:tcp://127.0.0.1:13100 drivers/
 | `type` | `target` · `text` | `{ok, text}` — 넣은 뒤 칸 글자. 잠긴 칸은 실패 |
 | `get` | `target` · `prop`(`컴포넌트.칸[.칸…]`, UI Toolkit 요소는 `칸[.칸…]`. 칸마다 `[i]` 원소 · 목록 뒤 `Count` 길이는 caps 의 `nested`, 사전의 `["키"]` · 정수 키 `[n]` · 키 수 `Count` 는 caps 의 `keys`) · `inactive`? | `{ok, value}` — 숫자 · 글자 · 참거짓 · 열거(이름) · 벡터 · 색은 배열, 그 밖은 글자. 칸이 없으면 그 타입의 칸 이름을 붙여 실패한다(IL2CPP 빌드에서만 「코드 줄이기에서 빠졌을 수도」). `set` · `static-set` 경로에 `[` 가 있으면 실패 |
 | `tap` | `x` · `y` · `count`? · `interval`? | `{ok, x, y}` |
-| `key` | `key`(KeyCode 이름, 대소문자 무시 — `A+LeftShift` 처럼 `+` 로 여럿. `Pad.<이름>` 은 지금 가상 패드의 글자) · `duration`? · `power`? | `{ok, key}` — 누르고 뗀 것을 게임이 처리한 뒤 답한다. `key` 는 푼 KeyCode 이름이다(`Pad.Cross` → `JoystickButton0`). 모르는 이름 · 그 패드에 없는 `Pad.` 이름은 실패. `duration` 0~8초(기본 0 — 한 프레임) · `power` -1~1(기본 1)은 SDK 0.6.0 부터 |
+| `key` | `key`(KeyCode 이름, 대소문자 무시 — `A+LeftShift` 처럼 `+` 로 여럿. `Pad.<이름>` 은 지금 가상 패드의 글자) · `duration`? · `power`? · `pad`?(1~4 — 패드 키를 그 번호 패드로, `key-down` · `key-up` 도) | `{ok, key}` — 누르고 뗀 것을 게임이 처리한 뒤 답한다. `key` 는 푼 KeyCode 이름이다(`Pad.Cross` → `JoystickButton0`). 모르는 이름 · 그 패드에 없는 `Pad.` 이름은 실패. `duration` 0~8초(기본 0 — 한 프레임) · `power` -1~1(기본 1)은 SDK 0.6.0 부터 |
 | `touch-down` | `target`? 또는 `x` · `y`, `camera`? | `{ok, finger, x, y}` — 손가락 번호 10~19. 둘 다 없으면 실패 · 10개가 다 눌려 있으면 실패. SDK 0.6.0 부터(아래 입력 명령 모두) |
 | `touch-move` | `finger` · `target`? 또는 `x` · `y`, `camera`? | `{ok, x, y}` — 눌러 둔 손가락을 한 프레임에 옮긴다 |
 | `touch-up` | `finger` | `{ok}` |
@@ -502,7 +536,7 @@ robot --pythonpath drivers/python --variable GAME:tcp://127.0.0.1:13100 drivers/
 | `tilt` | `x` · `y` · `z` · `duration`? | `{ok}` — `duration`(기본 한 프레임) 동안 가속도를 대신하고 끝에 0 을 한 번 보낸다 |
 | `pointer` | `target` · `event`(`down` · `up` · `enter` · `exit`) | `{ok}` — GameObject 하나의 EventSystem 처리기. UI Toolkit 요소는 실패 |
 | `input-reset` | | `{ok}` — 일을 멈추고 손가락 취소 · 키 뗌 · 가짜 마우스 끔 · 기울기 끔 |
-| `pad` | `type`?(`xbox` · `ps5` · `ps4` · `switch` · `generic` · `off`) | `{ok, pad: {type, layout, buttons}, devices: [{layout, product?, vendorId?, productId?, native}]}` — `type` 을 주면 앞 가상 패드를 없애고 새로 만든 뒤 답한다. `off` 면 `pad` 는 `{type:"off"}`. 이 플랫폼에서 못 만드는 종류 · Input System 이 없는 게임은 실패(비슷한 layout 으로 바꾸지 않는다). Unity SDK 0.12.0 · Godot 에는 없다 |
+| `pad` | `type`?(`xbox` · `ps5` · `ps4` · `switch` · `generic` · `off`) · `pad`?(1~4, 기본 1) | `{ok, pad: {type, layout, buttons}, pads: [{pad, type, layout}], devices: [{layout, product?, vendorId?, productId?, native}]}` — `type` 을 주면 그 번호의 앞 가상 패드를 없애고 새로 만든 뒤 답한다. `pad` 는 물은 번호의 패드, `pads` 는 만든 가상 패드 전부(Unity SDK 0.21.0), `devices` 는 게임이 보는 차례다. `off` 면 `pad` 는 `{type:"off"}`. 이 플랫폼에서 못 만드는 종류 · Input System 이 없는 게임은 실패(비슷한 layout 으로 바꾸지 않는다). Unity SDK 0.12.0 · Godot 에는 없다 |
 | `screenshot` | `format`?(`jpg` · `png`) | `{ok, jpg}` 또는 `{ok, png}` — 프레임 끝에서 찍은 화면(base64). 수 MB 라 팜은 Appium 스크린샷을 쓴다. ImageConversion 모듈을 뺀 게임은 실패. `png` 는 SDK 0.5.0 부터 |
 | `errors` | `since` | `{ok, last, errors:[{seq, time, occurredAt, type, message, stack}], dropped?, restarted?}` — `occurredAt`(UTC ms 3자리) · 토큰 가리기는 SDK 0.7.0 부터, `time` 은 옛 꼴 그대로 |
 | `logs` | `since` | `{ok, last, logs:[{seq, occurredAt, type, message, stack}], dropped?, restarted?}` — 로그 전부, 최근 500개. 40자 넘는 영숫자 토막은 `***`. SDK 0.7.0 부터(아래 둘도) |
