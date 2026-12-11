@@ -183,6 +183,13 @@
 - [x] Unity · Godot SDK · CLI · `protocol/commands.json`(드라이버는 `npm run drivers`). Unity SDK 0.19.0 · Godot SDK 0.7.0 · CLI 0.24.0
 - [x] `conform` 초록(CI · 실기기) · README 지원 표. CI Windows 첫째 · 둘째 63/0/1 · Godot 4.5.2 · 4.7.2 첫째 · 둘째 54/0/10 · sample 빌드 11개 · 이 맥 macOS 앱(CI 빌드 6000.0 · 옛 Input) 59/0/5. README 는 명령 표 셋(CLI · MCP · SDK 정본)
 
+## M1. 멀티 플레이 조작
+2026-12-11 사용자 "4인 P + 다중 디바이스 컨트롤 지원 · PC 뿐만 아니라 모바일도". 요청은 test_platform fun QA(맵마다 1P~4P 클리어 작전을 실제 플레이로 재현).
+- [x] 설계 · 구현 계획([m1-plan.md](m1-plan.md)). 가상 패드 번호 1~4(`pad` · `key` · `key-down` · `key-up` 의 `pad`, caps `multipad`) · hold 기록을 세션마다(`held-<세션>` · `ticket-<세션>`) · `release --all`
+- [x] Unity · Godot SDK · CLI · `protocol/commands.json`(드라이버는 `npm run drivers`). Unity SDK 0.21.0 · Godot SDK 0.8.0 · CLI 0.29.0
+- [ ] `conform` 초록(CI · 이 맥 macOS 앱 Input System 에서 패드 4개) · README
+- [ ] VISION 실물. PC 1대 + 폰 1대를 두 세션으로 잡아 조작하고 `release --all`(사용자 2026-12-11 "VISION 실물도")
+
 ## 남은 일
 번호 없는 머리라 다음 단계로 고르지 않는다.
 - [ ] 이 맥에서 Unity 6000.3.10f1 로 직접 구운 샘플(옛 Input)이 옛 Input 탐침 줄 8개(TouchText · InputText)에서 실패한다. main SDK 0.14.0 으로 구워도 같고, CI 가 구운 6000.0 빌드는 통과한다. 굽는 법(console checklist "이 맥에서 굽는 법")의 차이를 찾는다 (PR #58 남은 것). L2 때 같은 6000.3.10f1 로 Input System(`-activeInputHandler 1` · inputsystem 1.18.0)으로 구운 샘플은 이 8줄까지 61/0/1 통과했다. 옛 Input 빌드에서만 생긴다

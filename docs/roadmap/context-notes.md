@@ -409,3 +409,15 @@
 - `search STR` 은 0개다. 사전 키는 값이 아니라 주소의 일부라 후보가 아니다
 - Godot CI 4.5.2 · 4.7.2 conform 첫째 · 둘째 모두 "통과 54 · 실패 0 · 미실행 10"(L4 때 53 에서 L5 줄 하나가 늘었다)
 - CI(sample run 46849557246) — 빌드 11개 통과, `conform-windows` 첫째 · 둘째 "통과 63 · 실패 0 · 미실행 1". cli · drivers · sdk-compile · godot 통과
+
+## 2026-12-11 — M1 설계 ([m1-plan.md](m1-plan.md))
+
+- 한 단계로 묶었다. 패드 번호(SDK)와 여러 디바이스(CLI)는 서로 안 닿지만, 요청이 하나("4인 P + 다중 디바이스")고 test_platform 이 둘을 같이 받는다
+- 사용자가 정한 것(질문 창 한 번). VISION 실물 확인도 한다 · Godot 도 패드 번호를 넣는다
+- Unity 2~4번 패드 키는 `Joystick<n>Button0~19` 다. KeyCode 에 이미 있어 `FakeKeys` 를 안 바꾸고, 옛 Input `GetKey(Joystick2Button0)` 도 그대로 맞는다. 1번은 하위 호환으로 `JoystickButton*` 그대로
+- 프로토콜 칸 `pad` 는 SDK 가 모르면 버리고 1번으로 보낸다. 틀린 패드를 조용히 누르지 않게 caps 기능 `multipad` 를 두고 CLI(`Game.call`)가 미리 거절한다
+- 할당 기록 이름은 test_platform `scripts/authoring-app-hold.ts` 가 읽는 형태(`held` · `held-<글자>` 와 옆의 `ticket` · `ticket-<글자>`)에 맞췄다. 거기서도 남은 할당으로 반납된다. 녹화 id 는 `held-` 로 시작하면 디바이스 기록으로 읽혀서 `recording-<세션>` 이다
+- 자기 할당 기록이 없는 세션은 기본 세션 기록을 쓴다. 처음에는 세션마다만 보게 했다가 cli.test 가 기본으로 hold 하고 `-s=b open` 하는 흐름에서 실패했다. test_platform 도 `.control-cli/held` 를 쥔 채 `-s=g` 로 쓴다
+- 빈 폰을 고르는 hold 를 동시에 부르면 같은 폰을 고를 수 있다. 고치지 않고 README 에 "차례로 · `--udid`" 로 적었다(두 번째가 409 로 거절되니 잘못 쥐지는 않는다)
+- 샘플 InputText 에 `pads`(Gamepad.all 차례로 패드마다 아래 단추 1 · 0)를 더했다. conform 은 1 · 2번을 만들고 `--pad 2` 누름이 `01` 로만 보이는지 본다
+
