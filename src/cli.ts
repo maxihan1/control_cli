@@ -16,7 +16,7 @@ import { Game, settled, WAIT, type At, type FindOptions, type PadType, type Ping
 import { inspect, INSPECT_PORT } from './inspect.js';
 import { instrument, instrumentGodot } from './instrument.js';
 import { launch, stop } from './launch.js';
-import { driverLink, farmLink, GAME_PORT, iosLink, relayLink, tcpLink, usbLink, type Command, type Reply } from './link.js';
+import { driverLink, farmLink, fetchError, GAME_PORT, iosLink, relayLink, tcpLink, usbLink, type Command, type Reply } from './link.js';
 import { serve, VERSION } from './mcp.js';
 import { exportTest, FILES, LANGS, replay, steps, type Lang } from './recorder.js';
 import { relay, RELAY_PORT, type GameInfo } from './relay.js';
@@ -283,7 +283,9 @@ export async function run(argv: string[], o: Options): Promise<string> {
   if (name === 'relay') {
     if (args[0] === 'status') {
       const url = relayUrl(args[1]);
-      const games = await relayGames(url, relayHeaders(env));
+      const games = await relayGames(url, relayHeaders(env)).catch((e: unknown) => {
+        throw fetchError(e, `relay ${url}`, RELAY_LIST_MS);
+      });
       return [`relay ${url} — 게임 ${games.length}개`, ...games.map((g) => `  ${gameLine(g)} · ${ago(g.since)}째 · 신호 ${ago(g.lastSeen)} 전`)].join('\n');
     }
     if (args.length) throw new Error('relay [--port <n>] [--token <비밀값>] · relay status [주소] 꼴이어야 합니다');
@@ -956,8 +958,10 @@ function relayUrl(address?: string): string {
 
 const relayHeaders = (env: Options['env']): Record<string, string> => (env.CONTROL_CLI_RELAY_TOKEN ? { Authorization: `Bearer ${env.CONTROL_CLI_RELAY_TOKEN}` } : {});
 
+const RELAY_LIST_MS = 5000;
+
 async function relayGames(url: string, headers: Record<string, string>): Promise<GameInfo[]> {
-  const res = await fetch(`${url}/games`, { headers, signal: AbortSignal.timeout(5000) });
+  const res = await fetch(`${url}/games`, { headers, signal: AbortSignal.timeout(RELAY_LIST_MS) });
   const body = (await res.json().catch(() => null)) as { value?: unknown } | null;
   if (!res.ok) throw new Error((body?.value as { message?: string } | undefined)?.message ?? `relay ${url} 가 HTTP ${res.status} 로 답했습니다`);
   return body?.value as GameInfo[];

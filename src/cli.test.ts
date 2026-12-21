@@ -11,7 +11,7 @@ import { HELP, REFUSED_EXIT, run, TIMING } from './cli.js';
 import { CONFORM } from './conform.js';
 import { button, fakeFarm, FakeGame, fakeRelayGame, fakeTcp, fakeUsbmux, node, standardScreen } from './fake-game.js';
 import { READY, SETTLE, WAIT } from './game.js';
-import { GAME_PORT } from './link.js';
+import { fetchError, GAME_PORT } from './link.js';
 import { relay } from './relay.js';
 
 const WIN = process.platform === 'win32';
@@ -699,6 +699,23 @@ test('빈 글자는 0 이 아니다. timescale-set · tap · find-at · click --
     await cli('-s=blank', 'close');
     pc.server.close();
   }
+});
+
+test('팜 · relay 에 닿지 못하면 fetch failed 대신 어느 주소에 못 닿았는지 알리고, 한도를 넘기면 몇 초였는지 알린다', async () => {
+  const none = { env: {}, dir };
+  await assert.rejects(run(['hold', '--url', 'http://127.0.0.1:9/wd/hub'], none), /http:\/\/127\.0\.0\.1:9 에 닿지 못했습니다/);
+  await assert.rejects(run(['relay', 'status', 'http://127.0.0.1:9'], none), /relay http:\/\/127\.0\.0\.1:9 에 닿지 못했습니다/);
+  await cli('hold');
+  await cli('-s=down', 'open');
+  try {
+    await assert.rejects(cli('-s=down', 'ping', '--url', 'http://127.0.0.1:9/wd/hub'), /디바이스 팜 http:\/\/127\.0\.0\.1:9 에 닿지 못했습니다/);
+  } finally {
+    await cli('-s=down', 'close');
+    await cli('release');
+  }
+  assert.equal((fetchError(new DOMException('aborted', 'TimeoutError'), '디바이스 팜 http://farm', 20_000) as Error).message, '디바이스 팜 http://farm 이 20초 안에 답하지 않았습니다');
+  const other = new Error('다른 오류');
+  assert.equal(fetchError(other, '디바이스 팜 http://farm', 20_000), other);
 });
 
 test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고 모두 통과하고, 다시 붙어도 같은 세션으로 간다', async () => {

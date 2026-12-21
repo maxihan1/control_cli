@@ -1,4 +1,6 @@
 // Appium(디바이스 팜 입구 또는 내 컴퓨터) 에 W3C 요청을 보내는 얇은 클라이언트 — 게임 설치 · 실행 · 스크린샷 · 폰 잡기
+import { fetchError } from './link.js';
+
 export interface Conn {
   base: string;
   headers: Record<string, string>;
@@ -21,6 +23,8 @@ export async function call(c: Conn, method: string, path: string, body?: unknown
     headers: { ...c.headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
+  }).catch((e: unknown) => {
+    throw fetchError(e, c.base, TIMEOUT_MS);
   });
   const json: unknown = await res.json().catch(() => null);
   // W3C 는 { value } 로 싸서 주고, 팜의 잡기 주소는 { held } · { refused } 를 그대로 준다

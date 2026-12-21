@@ -1,5 +1,8 @@
 // VISION 윈도우 PC 기기(Devicefarm ADR-061)를 깔고 켜고 끈다 — CLI 와 라이브러리(QA Hub kit)가 같이 쓴다. 게임 명령은 폰과 같은 farmLink
 import { call, type Conn } from './appium.js';
+import { fetchError } from './link.js';
+
+const INSTALL_MS = 600_000;
 
 /** VISION 은 PC serial 을 pc-<이름> 으로 정했다(ADR-061 §3.3) */
 export const isPc = (serial: string) => serial.startsWith('pc-');
@@ -13,7 +16,9 @@ export async function pcInstall(farm: Conn, serial: string, zip: Uint8Array<Arra
     method: 'POST',
     headers: { ...farm.headers, 'Content-Type': 'application/zip' },
     body: zip,
-    signal: AbortSignal.timeout(600_000),
+    signal: AbortSignal.timeout(INSTALL_MS),
+  }).catch((e: unknown) => {
+    throw fetchError(e, farm.base, INSTALL_MS);
   });
   const json = (await res.json().catch(() => null)) as { game?: string; value?: { game?: string; message?: string }; refused?: string; message?: string } | null;
   if (!res.ok) {

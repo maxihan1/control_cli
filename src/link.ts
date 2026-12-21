@@ -108,7 +108,11 @@ function postLink(endpoint: string, headers: Record<string, string>, refused: (s
 
 // 디바이스 팜 게임 명령 주소 — 잡은 사람만 받는다.
 export function farmLink(farm: string, headers: Record<string, string>, serial: string): Link {
-  return postLink(`${farm}/api/devices/${encodeURIComponent(serial)}/game`, headers, (status, message) => `디바이스 팜이 게임 명령을 HTTP ${status} 로 거절했습니다${message ? `: ${message}` : ''}`);
+  const link = postLink(`${farm}/api/devices/${encodeURIComponent(serial)}/game`, headers, (status, message) => `디바이스 팜이 게임 명령을 HTTP ${status} 로 거절했습니다${message ? `: ${message}` : ''}`);
+  return (command) =>
+    link(command).catch((e: unknown) => {
+      throw fetchError(e, `디바이스 팜 ${farm}`, REPLY_TIMEOUT_MS);
+    });
 }
 
 // relay 에 붙은 게임 — key 는 <앱>@<기기 id 앞 8자>라 게임을 다시 켜도 같은 세션으로 간다. relay 의 거절 글은 그대로 보인다.
@@ -117,7 +121,7 @@ export function relayLink(url: string, headers: Record<string, string>, key: str
   return (command) =>
     link(command).catch((e: unknown) => {
       // fetch 는 닿지 못하면 TypeError('fetch failed') 를 던진다.
-      throw e instanceof TypeError ? new Error(`relay ${url} 에 닿지 못했습니다 — relay 가 꺼졌으면 close 뒤 open --relay 로 다시 엽니다`) : e;
+      throw e instanceof TypeError ? new Error(`relay ${url} 에 닿지 못했습니다 — relay 가 꺼졌으면 close 뒤 open --relay 로 다시 엽니다`) : fetchError(e, `relay ${url}`, REPLY_TIMEOUT_MS);
     });
 }
 
@@ -149,6 +153,12 @@ export function driverLink(command: string, env: NodeJS.ProcessEnv): { link: Lin
     });
   return { link, close: () => child.stdin.end() };
 }
+
+/** fetch 가 던진 것에 어디였는지를 붙인다. 닿지 못하면 TypeError('fetch failed'), 한도(ms)를 넘기면 TimeoutError 가 온다. 다른 오류는 그대로 */
+export const fetchError = (e: unknown, what: string, ms: number): unknown =>
+  e instanceof TypeError ? new Error(`${what} 에 닿지 못했습니다. 주소가 맞고 켜져 있는지 봅니다`)
+  : (e as { name?: string } | null)?.name === 'TimeoutError' ? new Error(`${what} 이 ${ms / 1000}초 안에 답하지 않았습니다`)
+  : e;
 
 function asReply(v: unknown): Reply {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error(`게임 답이 JSON 객체가 아닙니다: ${JSON.stringify(v)?.slice(0, 200)}`);
