@@ -123,6 +123,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   release --all                                    세션마다 잡은 폰 · PC 를 모두 놓는다(여러 디바이스 — 세션 하나에 디바이스 하나, -s=<세션> hold)
   ui-check on|off [--udid <serial>]                잡은 PC 의 게임 화면 UI 점검 — 켜진 동안 누르기 · 키 · 포인터 · 스크롤 직전에 VISION 이 찍고, 끝나면 AI 가 ui-check.json 에 의심을 적는다
   instrument <Unity · Godot 프로젝트 폴더> [--ref <커밋>] [--relay <주소>]  QA 빌드에 SDK 를 넣는다 — relay 주소를 주면 게임이 그리로 건다(Godot 는 이 CLI 에 실린 SDK · --ref 없음)
+  help · --version                                 이 목록 · CLI 판(instrument 가 기본으로 받는 SDK tag v<판> 과 같다)
 
 주소는 오브젝트 이름(하나뿐일 때) · /Canvas/Panel/Slot[2] 경로 · //*[@tag=Player] · //*[contains(@name,Slot)] · //*[@text=OK]/.. 선택자(AltTester PATH 꼴).
 읽기 · 쓰기 명령(get · set · call · text-set …)은 --inactive 로 꺼진 것도, 누르기 · 끌기는 --camera 로 카메라를 고른다. ref(e3)는 마지막 화면에서만 쓴다.
@@ -203,6 +204,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
       next: { type: 'boolean' },
       pad: { type: 'string' },
       all: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean' },
     },
   });
   for (const [k, v] of Object.entries(values)) {
@@ -210,7 +213,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
     else if (Array.isArray(v)) (values as Record<string, unknown>)[k] = v.map(un);
   }
   const [name, ...args] = positionals.map(un);
-  if (name === undefined || name === 'help') return HELP;
+  if (values.version || name === 'version') return VERSION;
+  if (name === undefined || name === 'help' || values.help) return HELP;
   const env = o.env;
   // AI 앱이 MCP 서버를 어느 폴더에서 띄울지 모른다(Claude Desktop 은 쓸 수 없는 /) — MCP 세션 파일은 홈 폴더에 둔다.
   if (name === 'mcp') o = { ...o, dir: join(env.HOME ?? homedir(), '.control-cli') };

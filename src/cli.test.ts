@@ -7,7 +7,7 @@ import { join, sep } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { capabilities } from './appium.js';
-import { REFUSED_EXIT, run, TIMING } from './cli.js';
+import { HELP, REFUSED_EXIT, run, TIMING } from './cli.js';
 import { CONFORM } from './conform.js';
 import { button, fakeFarm, FakeGame, fakeRelayGame, fakeTcp, fakeUsbmux, node, standardScreen } from './fake-game.js';
 import { READY, SETTLE, WAIT } from './game.js';
@@ -675,6 +675,14 @@ test('instrument 는 --ref 가 없으면 이 CLI 판 tag 로 SDK 를 고정한�
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
   assert.match(await cli('instrument', root), new RegExp(`^SDK\\(v${version.replaceAll('.', '\\.')}\\) 를`));
   assert.ok((await readFile(join(root, 'Packages', 'manifest.json'), 'utf8')).includes(`?path=/sdk/unity#v${version}"`));
+});
+
+test('--help · -h 는 help 와 같고 --version · version 은 CLI 판을 찍는다. 세션이 없어도 된다', async () => {
+  for (const argv of [['--help'], ['-h'], ['click', 'X', '--help']]) assert.equal(await cli(...argv), HELP);
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  assert.equal(await cli('--version'), version);
+  assert.equal(await cli('version'), version);
+  assert.match(HELP, /help · --version/);
 });
 
 test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고 모두 통과하고, 다시 붙어도 같은 세션으로 간다', async () => {
