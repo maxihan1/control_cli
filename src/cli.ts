@@ -269,7 +269,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
   // 자기 기록이 없는 세션은 기본 세션 기록을 쓴다 — 기본 세션으로 잡고 -s=g 로 여는 옛 흐름(test_platform)이 그대로 돈다. hold 는 늘 자기 기록에 쓴다
   const shared = { held: 'held', ticket: 'ticket', recording: 'held-session' };
   const own = sname === 'default' ? shared : { held: `held-${sname}`, ticket: `ticket-${sname}`, recording: `recording-${sname}` };
-  const holdNames = name === 'hold' || existsSync(join(o.dir, own.held)) ? own : shared;
+  // 세션 session 의 held-session 은 기본 세션의 PC 녹화 기록이다. hold 가 이 이름을 거절하니 자기 기록일 수 없다
+  const holdNames = name === 'hold' || (sname !== 'session' && existsSync(join(o.dir, own.held))) ? own : shared;
   const heldFile = join(o.dir, holdNames.held);
   const heldSessionFile = join(o.dir, holdNames.recording);
   // 번호표. 사용 시작마다 새로 만들어 싣고, release 가 같은 값을 보내야 VISION 이 반납을 받는다(Devicefarm ADR-068).

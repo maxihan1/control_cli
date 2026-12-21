@@ -718,6 +718,20 @@ test('팜 · relay 에 닿지 못하면 fetch failed 대신 어느 주소에 못
   assert.equal(fetchError(other, '디바이스 팜 http://farm', 20_000), other);
 });
 
+test('세션 이름 session 은 기본 세션의 PC 녹화 기록(held-session)을 자기 할당 기록으로 읽지 않는다', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  const pc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url }, dir: own });
+  try {
+    await pc('hold', '--pc');
+    assert.equal(await readFile(join(own, 'held-session'), 'utf8'), 'hold-1');
+    // 자기 기록이 없는 세션은 기본 세션 기록을 쓴다. session 도 같다
+    assert.match(await pc('-s=session', 'release'), /PC pc-pc1 놓음/);
+  } finally {
+    f.server.close();
+  }
+});
+
 test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고 모두 통과하고, 다시 붙어도 같은 세션으로 간다', async () => {
   const r = relay();
   await new Promise<void>((ok) => r.listen(0, '127.0.0.1', ok));
