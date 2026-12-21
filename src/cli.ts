@@ -932,6 +932,8 @@ function holdLabel(env: Options['env']): { requestedBy?: string; purpose?: strin
 }
 
 function gameOf(s: Session, farm: Conn, port: number, env: Options['env']): Game {
+  // open --relay 가 게임을 고르기 전에 실패하면 세션 파일만 남는다. 그대로 두면 아래에서 이 컴퓨터 포트(다른 PC 게임)로 명령이 간다
+  if (s.via === 'relay' && !s.relay) throw new Error('relay 에서 게임을 고르지 못한 세션입니다. close 뒤 다시 open 합니다');
   // PC 게임의 SDK 는 이 컴퓨터의 127.0.0.1 에 열려 있다 — adb 없이 바로 붙는다. relay 면 깔고 켠 길과 상관없이 relay 로.
   const link =
     s.relay ? relayLink(s.relay.url, relayHeaders(env), s.relay.key)

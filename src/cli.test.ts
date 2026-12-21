@@ -777,6 +777,8 @@ test('relay 에 게임이 여럿이면 목록을 보이고 --game 으로 고른�
   const b = await fakeRelayGame(standardScreen(), url);
   try {
     await assert.rejects(cli('-s=two', 'open', '--relay', url), /게임이 2개 붙어 있습니다 — --game 으로 고릅니다\n  com\.fake\.game 1\.0 · /);
+    // 게임을 못 고른 채 남은 세션의 명령은 이 컴퓨터 13100 포트(다른 PC 게임)로 보내지 않는다
+    await assert.rejects(cli('-s=two', 'ping'), /relay 에서 게임을 고르지 못한 세션입니다\. close 뒤 다시 open 합니다/);
     await cli('-s=two', 'close');
     assert.match(await cli('-s=two', 'open', '--relay', url, '--game', 'SM-A325N'), /\(relay · Android · SM-A325N\)/);
     assert.match(await cli('relay', 'status', url), /^relay http:\/\/127\.0\.0\.1:\d+ — 게임 2개\n  com\.fake\.game 1\.0 · /);
