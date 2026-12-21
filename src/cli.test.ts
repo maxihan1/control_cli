@@ -677,6 +677,13 @@ test('instrument 는 --ref 가 없으면 이 CLI 판 tag 로 SDK 를 고정한�
   assert.ok((await readFile(join(root, 'Packages', 'manifest.json'), 'utf8')).includes(`?path=/sdk/unity#v${version}"`));
 });
 
+test('README 의 설치 예시 tag 는 이 CLI 판이다. 판을 올리면 같이 고친다', async () => {
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const tags = [...readme.matchAll(/npm i -[Dg] github:maxihan1\/control_cli#(v[\d.]+)/g)].map((m) => m[1]);
+  assert.deepEqual(tags, [`v${version}`, `v${version}`]);
+});
+
 test('--help · -h 는 help 와 같고 --version · version 은 CLI 판을 찍는다. 세션이 없어도 된다', async () => {
   for (const argv of [['--help'], ['-h'], ['click', 'X', '--help']]) assert.equal(await cli(...argv), HELP);
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
