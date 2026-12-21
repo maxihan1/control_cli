@@ -20,11 +20,14 @@ const ordered = (c: CommandSpec): [string, Arg][] => {
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const choices = (a: Arg) => (a.enum ? ` — ${a.enum.join(' · ')}` : '');
 
+// Robot Framework 는 type hint 를 보고 글자로 적은 인자(count=2 · inactive=true)를 수 · 참거짓으로 바꾼다. 없으면 글자 그대로 가서 SDK 가 그 필드를 기본값으로 읽는다.
+const PY_TYPE: Partial<Record<Arg['type'], string>> = { number: 'float', boolean: 'bool' };
+
 function python(cmds: CommandSpec[]): string[] {
   return cmds.flatMap((c) => {
     const args = ordered(c);
-    const req = args.filter(([, a]) => a.required).map(([k]) => k);
-    const opt = args.filter(([, a]) => !a.required).map(([k]) => `${k}=None`);
+    const req = args.filter(([, a]) => a.required).map(([k, a]) => (PY_TYPE[a.type] ? `${k}: ${PY_TYPE[a.type]}` : k));
+    const opt = args.filter(([, a]) => !a.required).map(([k, a]) => (PY_TYPE[a.type] ? `${k}: ${PY_TYPE[a.type]} = None` : `${k}=None`));
     const sig = ['self', ...req, ...(opt.length ? ['*', ...opt] : [])].join(', ');
     const body = args.length ? `, {${args.map(([k]) => `'${k}': ${k}`).join(', ')}}` : '';
     return [

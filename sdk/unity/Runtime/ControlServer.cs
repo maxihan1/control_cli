@@ -40,7 +40,7 @@ namespace ControlCli
             "rect", "nested", "keys", "multipad",
         };
         // sdk/unity/package.json 의 version 과 같다(src/protocol.test.ts 가 본다).
-        public const string SdkVersion = "0.21.0";
+        public const string SdkVersion = "0.22.0";
 
         private sealed class Request
         {
@@ -200,7 +200,13 @@ namespace ControlCli
                 try
                 {
                     string line;
-                    while ((line = reader.ReadLine()) != null) writer.WriteLine(Ask(line));
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        // 명령은 늘 { 로 시작하는 JSON 한 줄이다. 이 기기 브라우저에서 연 사이트가 이 포트로 HTTP 요청을 보내면
+                        // 요청 줄 · 머리 줄 뒤에 본문 줄이 명령으로 읽힌다. 다른 글자로 시작하는 줄이 오면 답하지 않고 끊는다.
+                        if (!line.TrimStart().StartsWith("{", StringComparison.Ordinal)) return;
+                        writer.WriteLine(Ask(line));
+                    }
                 }
                 catch (IOException) { } // 상대가 연결을 끊었다
             }

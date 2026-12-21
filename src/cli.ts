@@ -16,7 +16,7 @@ import { Game, settled, WAIT, type At, type FindOptions, type PadType, type Ping
 import { inspect, INSPECT_PORT } from './inspect.js';
 import { instrument, instrumentGodot } from './instrument.js';
 import { launch, stop } from './launch.js';
-import { driverLink, farmLink, GAME_PORT, iosLink, relayLink, tcpLink, usbLink, type Command, type Reply } from './link.js';
+import { driverLink, farmLink, fetchError, GAME_PORT, iosLink, rawTcp, relayLink, tcpLink, usbLink, type Command, type Reply } from './link.js';
 import { serve, VERSION } from './mcp.js';
 import { exportTest, FILES, LANGS, replay, steps, type Lang } from './recorder.js';
 import { relay, RELAY_PORT, type GameInfo } from './relay.js';
@@ -123,6 +123,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   release --all                                    세션마다 잡은 폰 · PC 를 모두 놓는다(여러 디바이스 — 세션 하나에 디바이스 하나, -s=<세션> hold)
   ui-check on|off [--udid <serial>]                잡은 PC 의 게임 화면 UI 점검 — 켜진 동안 누르기 · 키 · 포인터 · 스크롤 직전에 VISION 이 찍고, 끝나면 AI 가 ui-check.json 에 의심을 적는다
   instrument <Unity · Godot 프로젝트 폴더> [--ref <커밋>] [--relay <주소>]  QA 빌드에 SDK 를 넣는다 — relay 주소를 주면 게임이 그리로 건다(Godot 는 이 CLI 에 실린 SDK · --ref 없음)
+  help · --version                                 이 목록 · CLI 판(instrument 가 기본으로 받는 SDK tag v<판> 과 같다)
 
 주소는 오브젝트 이름(하나뿐일 때) · /Canvas/Panel/Slot[2] 경로 · //*[@tag=Player] · //*[contains(@name,Slot)] · //*[@text=OK]/.. 선택자(AltTester PATH 꼴).
 읽기 · 쓰기 명령(get · set · call · text-set …)은 --inactive 로 꺼진 것도, 누르기 · 끌기는 --camera 로 카메라를 고른다. ref(e3)는 마지막 화면에서만 쓴다.
@@ -203,6 +204,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
       next: { type: 'boolean' },
       pad: { type: 'string' },
       all: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean' },
     },
   });
   for (const [k, v] of Object.entries(values)) {
@@ -210,7 +213,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
     else if (Array.isArray(v)) (values as Record<string, unknown>)[k] = v.map(un);
   }
   const [name, ...args] = positionals.map(un);
-  if (name === undefined || name === 'help') return HELP;
+  if (values.version || name === 'version') return VERSION;
+  if (name === undefined || name === 'help' || values.help) return HELP;
   const env = o.env;
   // AI 앱이 MCP 서버를 어느 폴더에서 띄울지 모른다(Claude Desktop 은 쓸 수 없는 /) — MCP 세션 파일은 홈 폴더에 둔다.
   if (name === 'mcp') o = { ...o, dir: join(env.HOME ?? homedir(), '.control-cli') };
@@ -265,7 +269,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
   // 자기 기록이 없는 세션은 기본 세션 기록을 쓴다 — 기본 세션으로 잡고 -s=g 로 여는 옛 흐름(test_platform)이 그대로 돈다. hold 는 늘 자기 기록에 쓴다
   const shared = { held: 'held', ticket: 'ticket', recording: 'held-session' };
   const own = sname === 'default' ? shared : { held: `held-${sname}`, ticket: `ticket-${sname}`, recording: `recording-${sname}` };
-  const holdNames = name === 'hold' || existsSync(join(o.dir, own.held)) ? own : shared;
+  // 세션 session 의 held-session 은 기본 세션의 PC 녹화 기록이다. hold 가 이 이름을 거절하니 자기 기록일 수 없다
+  const holdNames = name === 'hold' || (sname !== 'session' && existsSync(join(o.dir, own.held))) ? own : shared;
   const heldFile = join(o.dir, holdNames.held);
   const heldSessionFile = join(o.dir, holdNames.recording);
   // 번호표. 사용 시작마다 새로 만들어 싣고, release 가 같은 값을 보내야 VISION 이 반납을 받는다(Devicefarm ADR-068).
@@ -279,7 +284,9 @@ export async function run(argv: string[], o: Options): Promise<string> {
   if (name === 'relay') {
     if (args[0] === 'status') {
       const url = relayUrl(args[1]);
-      const games = await relayGames(url, relayHeaders(env));
+      const games = await relayGames(url, relayHeaders(env)).catch((e: unknown) => {
+        throw fetchError(e, `relay ${url}`, RELAY_LIST_MS);
+      });
       return [`relay ${url} — 게임 ${games.length}개`, ...games.map((g) => `  ${gameLine(g)} · ${ago(g.since)}째 · 신호 ${ago(g.lastSeen)} 전`)].join('\n');
     }
     if (args.length) throw new Error('relay [--port <n>] [--token <비밀값>] · relay status [주소] 꼴이어야 합니다');
@@ -314,7 +321,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
     if (sname === 'session') throw new Error('세션 이름 session 은 PC 녹화 기록(held-session)과 겹쳐 hold 에 못 씁니다 — 다른 이름을 씁니다');
     const minutes = Number(values.minutes ?? 30);
     if (![30, 60, 120].includes(minutes)) throw new Error('--minutes 는 30 · 60 · 120 중 하나입니다');
-    let serial = values.udid ?? env.PLATFORM_DEVICE_UDID;
+    // --pc 는 PC 를 고르라는 뜻이라 환경값의 폰 번호보다 먼저다. --udid 는 그대로 그 디바이스를 잡는다
+    let serial = values.udid ?? (values.pc ? undefined : env.PLATFORM_DEVICE_UDID);
     type Held = { held?: { serial?: string; until?: number; sessionId?: string } } | null;
     let v: Held;
     const label = holdLabel(env);
@@ -561,7 +569,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
     case 'click': {
       const a = target(args[0]);
       const f = flags('camera', 'count', 'interval');
-      const spot = values.at === undefined ? undefined : values.at.split(',').map((v) => Number(v.trim()));
+      const spot = values.at === undefined ? undefined : values.at.split(',').map((v) => toNum(v));
       if (spot && !(spot.length === 2 && spot.every((v) => Number.isFinite(v)))) throw new Error('--at 은 「x,y」 비율입니다 — 0.05,0.05 는 왼쪽 아래 가장자리');
       const o = spot ? { ...f.o, at: spot as [number, number] } : f.o;
       await game.click(a, o);
@@ -599,7 +607,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
       return `${ran(name === 'find' ? 'find' : 'findAll', quote(a), ...f.shown)}\n- 값: ${JSON.stringify(v)}`;
     }
     case 'find-at': {
-      const [x, y] = args.map(Number);
+      const [x, y] = args.map((a) => toNum(a));
       if (args.length !== 2 || !Number.isFinite(x) || !Number.isFinite(y)) throw new Error('find-at <x> <y> [--camera <주소>] 꼴이어야 합니다');
       // 좌표는 살펴볼 때만 — tap 처럼 Ran 줄 없이 맞은 것의 주소를 준다.
       const hit = await game.findAt(x, y, flags('camera').o);
@@ -709,7 +717,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
       return after(ran('key', quote(args[0]), ...f.shown));
     }
     case 'tap': {
-      const [x, y] = args.map(Number);
+      const [x, y] = args.map((a) => toNum(a));
       if (args.length !== 2 || !Number.isFinite(x) || !Number.isFinite(y)) throw new Error('tap <x> <y> 꼴이어야 합니다');
       await game.tap(x, y, flags('count', 'interval').o);
       return after(`- 좌표 (${x}, ${y}) 누름 — 케이스에는 주소로 씁니다`);
@@ -852,8 +860,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
     case 'timescale-get':
       return `${ran('timeScale')}\n${value(await game.timeScale())}`;
     case 'timescale-set': {
-      const scale = Number(args[0]);
-      if (args[0] === undefined || !Number.isFinite(scale)) throw new Error('timescale-set <배율> 꼴이어야 합니다 — 1 보통 · 0 멈춤 · 2 두 배');
+      const scale = toNum(args[0]);
+      if (!Number.isFinite(scale)) throw new Error('timescale-set <배율> 꼴이어야 합니다 — 1 보통 · 0 멈춤 · 2 두 배');
       await game.setTimeScale(scale);
       return ran('setTimeScale', String(scale));
     }
@@ -876,8 +884,12 @@ export async function run(argv: string[], o: Options): Promise<string> {
       // --driver 면 명령을 그 언어 드라이버의 다리가 보낸다 — 다리는 CONTROL_CLI_GAME 주소로 직접 붙는다.
       const driven = values.driver === undefined ? undefined : driverLink(values.driver, { ...process.env, ...env, CONTROL_CLI_GAME: driverAddress(s, portOf(s)) });
       const g = driven ? new Game(driven.link, s.caps) : game;
-      // 일시정지 줄은 Appium 세션이 있을 때(팜 · USB --app)만 앱을 뒤로 보낸다.
-      const r = await conform(g, { background: s.appium ? async () => void (await backgroundApp(appium, s.appium!, 2)) : undefined }).finally(() => driven?.close());
+      // 일시정지 줄은 Appium 세션이 있을 때(팜 · USB --app)만 앱을 뒤로 보낸다. HTTP 줄은 게임 포트에 바로 닿는 이 컴퓨터 PC 세션만 돈다.
+      const hooks = {
+        background: s.appium ? async () => void (await backgroundApp(appium, s.appium!, 2)) : undefined,
+        raw: s.via === 'pc' && !s.relay ? (text: string) => rawTcp(portOf(s), text) : undefined,
+      };
+      const r = await conform(g, hooks).finally(() => driven?.close());
       s.caps = g.caps;
       await save(file, s);
       const out = (driven ? `드라이버 — ${values.driver}\n` : '') + report(r);
@@ -924,6 +936,8 @@ function holdLabel(env: Options['env']): { requestedBy?: string; purpose?: strin
 }
 
 function gameOf(s: Session, farm: Conn, port: number, env: Options['env']): Game {
+  // open --relay 가 게임을 고르기 전에 실패하면 세션 파일만 남는다. 그대로 두면 아래에서 이 컴퓨터 포트(다른 PC 게임)로 명령이 간다
+  if (s.via === 'relay' && !s.relay) throw new Error('relay 에서 게임을 고르지 못한 세션입니다. close 뒤 다시 open 합니다');
   // PC 게임의 SDK 는 이 컴퓨터의 127.0.0.1 에 열려 있다 — adb 없이 바로 붙는다. relay 면 깔고 켠 길과 상관없이 relay 로.
   const link =
     s.relay ? relayLink(s.relay.url, relayHeaders(env), s.relay.key)
@@ -952,8 +966,10 @@ function relayUrl(address?: string): string {
 
 const relayHeaders = (env: Options['env']): Record<string, string> => (env.CONTROL_CLI_RELAY_TOKEN ? { Authorization: `Bearer ${env.CONTROL_CLI_RELAY_TOKEN}` } : {});
 
+const RELAY_LIST_MS = 5000;
+
 async function relayGames(url: string, headers: Record<string, string>): Promise<GameInfo[]> {
-  const res = await fetch(`${url}/games`, { headers, signal: AbortSignal.timeout(5000) });
+  const res = await fetch(`${url}/games`, { headers, signal: AbortSignal.timeout(RELAY_LIST_MS) });
   const body = (await res.json().catch(() => null)) as { value?: unknown } | null;
   if (!res.ok) throw new Error((body?.value as { message?: string } | undefined)?.message ?? `relay ${url} 가 HTTP ${res.status} 로 답했습니다`);
   return body?.value as GameInfo[];

@@ -642,7 +642,8 @@ export class FakeGame {
         }
         return { ok: true, active: this.scene, loaded: this.loaded.map((l) => l.name), loads: this.loads, unloads: this.unloads };
       case 'scene-load': {
-        const name = c.name as string;
+        // SDK 처럼 경로(Assets/Scenes/Second.unity · res://second.tscn)도 받는다. 열린 장면 이름은 파일 이름이다.
+        const name = (c.name as string).replace(/^.*\//, '').replace(/\.(unity|tscn|scn)$/, '');
         const make = this.sceneRoots[name];
         if (!make) return { ok: false, error: `장면 ${name} 은 빌드에 없습니다` };
         // SDK 처럼 바로 답하고 장면은 뒤에 열린다 — 답의 loads 는 열기 전 수.
@@ -928,6 +929,8 @@ export async function fakeTcp(game: FakeGame, port = 0): Promise<{ port: number;
     socket.on('data', (chunk: string) => {
       buf += chunk;
       for (let nl = buf.indexOf('\n'); nl >= 0; nl = buf.indexOf('\n')) {
+        // SDK 처럼 — 명령은 { 로 시작하는 JSON 한 줄이다. 다른 줄(브라우저의 HTTP 요청)이 오면 답 없이 끊는다.
+        if (!buf.trimStart().startsWith('{')) return void socket.destroy();
         socket.write(JSON.stringify(game.handle(JSON.parse(buf.slice(0, nl)) as Command)) + '\n');
         buf = buf.slice(nl + 1);
       }

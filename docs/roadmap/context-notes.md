@@ -429,3 +429,33 @@
 - VISION 은 이 맥 4723 이 안 떠 있어 `https://vision.maxihan.com/wd/hub` 로 붙었다. Commander 서버는 `49.50.143.197`(옛 101.79.19.193 은 22번이 닫혔다)
 - CAT 에 넣는 DLL. CAT 빌드 67 의 ControlCli.Runtime.dll 은 SDK 0.20.0 이고 instrument 폴더 이름만 `Packages\QAHubSDK` 다(코드는 main 과 같다 · `[ControlCli]` · `--control-cli-port`). 옛 Input 길(`get_touchCount`)이 들어 있어 Input 설정은 both 다. CAT `Managed` 의 UnityEngine*.dll · Unity.InputSystem · Unity.TextMeshPro · ControlCli.Id · netstandard · mscorlib · System · System.Core 를 참조로, 정의는 CONTROL_CLI · _TMP · _INPUTSYSTEM · _IMAGECONVERSION · _UITK · _PHYSICS · _PHYSICS2D · ENABLE_INPUT_SYSTEM · ENABLE_LEGACY_INPUT_MANAGER · UNITY_6000_3_OR_NEWER 까지로 dotnet 이 굽는다. 0.20.0 소스를 같은 방법으로 구워 견주면 Unity 가 붙이는 MonoScript 정보(UnitySourceGeneratedAssemblyMonoScriptTypes_v1) 말고 이름이 모두 같다. 스크립트는 `~/.claude/plans/cat-build67/sdk-0.21.0/make-controlcli-runtime.sh`
 
+
+## 2026-12-21 — 전체 리뷰 (PR #70)
+
+- 방법. `src` 는 직접 읽고, SDK · 드라이버 · CI 는 code-review 가 13건을 냈다. 보고받은 것도 내가 찾은 것도 재현하거나 코드로 확인된 것만 고쳤다. 결함마다 실패하는 테스트를 먼저 썼다
+- relay hello. 게임 쪽 연결(`/game`)은 토큰 없이 받는다(APK 를 풀면 구운 값이 다 보여서 P3-A 때 그렇게 정했다). 그래서 hello 형태 확인이 그 자리의 방어다. 객체인지, 글자 필드(app · version · platform · model · device · deviceId · engine · engineVersion · sdkVersion)가 글자인지, port 가 정수인지 본다. 두 SDK 가 보내는 형태 그대로다
+- relay 의 `Origin` · `Host`. 토큰 없는 relay 는 보낸 쪽 주소만 봤는데, 이 컴퓨터 브라우저에서 연 사이트의 요청도 127.0.0.1 에서 온다. 사이트가 보낸 POST 는 `Origin` 이 붙고, DNS rebinding 은 `Host` 가 그 사이트 이름이라 둘 다 본다. 인스펙터가 같은 위협을 토큰으로 막고 있어서 맞췄다. 토큰 relay 는 터널 뒤에서 `Host` 가 밖 이름이라 토큰만 본다. CLI · 드라이버는 `Origin` 을 안 붙이고 `Host` 가 `127.0.0.1` · `localhost` 라 그대로 된다
+- SDK 포트. 첫 줄만이 아니라 줄마다 `{` 로 시작하는지 본다. 명령은 늘 JSON 객체 한 줄이라 걸릴 클라이언트가 없고, 조건이 하나라 단순하다. 답하지 않고 끊는 이유는 브라우저가 응답을 읽을 수 없어도 요청은 이미 실행되기 때문이다
+- conform 의 HTTP 줄. 게임 포트에 글자를 그대로 써야 해서 hook(`raw`)으로 받고, 이 컴퓨터 PC 세션(`open --pc`, relay 아님)만 준다. 팜 · relay · iPhone · 드라이버 다리는 미실행이다. 옛 SDK 는 미실행이 아니라 실패로 뒀다. 그 빌드에 실제로 구멍이 있다는 뜻이라서다. caps 기능 이름을 새로 만들지 않은 이유도 같다
+- 장면 경로. SDK 에 보내는 이름은 그대로 두고 CLI 가 기다릴 때만 파일 이름으로 줄여 비교한다(`sceneName`). SDK 답을 바꾸면 옛 SDK 와 어긋난다
+- `hold --pc`. `--pc` 가 있으면 환경값만 안 본다. `--udid` 로 폰을 주면서 `--pc` 를 같이 쓴 경우는 거절하지 않고 그 디바이스를 잡는다("폰 … 잡음"이 찍혀 알 수 있다)
+- `fetchError`. `relayGames` 안에서는 감싸지 않았다. `ensureRelay` 가 "닿지 못함"을 `TypeError` 로 가려 relay 를 띄우기 때문이다. `relay status` 가 부르는 자리에서만 감싼다. relay 게임 명령의 기존 안내("relay 가 꺼졌으면 close 뒤 open --relay")는 그대로 뒀다
+- Robot 숫자 인자. Robot 은 type hint 가 없으면 인자를 글자로 넘긴다. 생성기가 number 는 `float`, boolean 은 `bool` 을 붙인다. Robot 이 `count=2` 를 2.0 으로 바꾸므로 `send` 가 정수인 float 은 정수로 보낸다(SDK 의 정수 필드가 2.0 을 어떻게 읽는지에 기대지 않는다). Unity `JsonUtility` 가 글자 숫자를 어떻게 읽는지는 확인하지 못했다. Godot 는 `_num` 이 기본값으로 바꾼다
+- `Props.TypeNamed`. 찾은 타입만 들고 있는다. 못 찾은 이름은 들지 않는다. 뒤에 로드되는 어셈블리에 그 이름이 생길 수 있다
+- 세션 이름 `session`. `hold` 가 이 이름을 거절하므로 자기 할당 기록이 있을 수 없다. 그래서 `held-session` 이 있어도 기본 세션 기록을 쓴다
+- README 지원 표. 표 아래 설명이 "샘플을 CI 가 구워 실기기에서 돌려 봐야 실기기로 확인으로 옮긴다"인데, 이 체크리스트 P0 · P2-C 에 팜 폰 RF9R408GKRR 로 2021.3 · 2022.3 · Input System · 둘 다 · TMP · UI Toolkit 줄까지 conform 이 통과한 기록이 있다. 위 세 줄(Unity 판 · UI · 입력)이 U8 때 그대로여서 옮겼다
+- README 설치 tag. `v0.8.0` · `v0.9.0` 에 머물러 있었다. 판을 올리는 PR 이 `package.json` 을 바꾸면 `cli` 잡이 돌고, `cli.test` 가 README 의 tag 가 판과 같은지 본다
+- 고치지 않은 것(체크리스트 "남은 일"). `hold` 두 번은 거절하면 끝난 기록을 남긴 채 다시 잡는 흐름이 깨질 수 있어 test_platform 쪽을 보고 정한다. `inspect` 재설치는 팜이 깔지 않고 붙을 방법이 없어 안내부터 정해야 한다. 덮인 월드 오브젝트 `click` 은 "누르기 전 입력이 닿나"(console context-notes)에서 정한 동작이라 옵션 추가는 kit 과 같이 정한다. relay frame 상한은 스크린샷 답 크기를 재고 정한다
+- 요청이 오면 하기로 한 것(MCP `hold` 의 PC · Godot `tree.visible` · Godot static `search` · Godot 패드 자리 · crawl 의 새 장면)은 그대로 뒀다
+- 암호화 정수 타입. 실제 빌드는 없어서 코드로만 봤다. `get` 은 `ToString()` 을 값으로 돌려주는 타입이면 글자로 읽히고, `search` 는 struct 안 필드만 훑어 못 찾을 것이다. 고치는 방법은 체크리스트 그 항목에 적었다. plan.md 6절이 "기능을 더하지 않는다"로 정한 것이라 이번에는 고치지 않았다
+
+## 2026-12-21 — 전체 리뷰 확인
+
+- 고치기 전 SDK 를 실물로. main 의 godot run 48751147943 이 구운 macOS 앱(Godot 4.7.2 · SDK 0.8.0)을 이 맥에서 `open --pc --app … --port 13177` 로 띄웠다. `static-set TouchProbe.Note before-http` 뒤 게임 포트에 `POST / HTTP/1.1` 요청 글자(본문이 `static-set … from http`)를 그대로 썼더니 SDK 가 요청 줄 · 머리 줄마다 "명령은 JSON 한 줄이어야 합니다"로 답하고 연결을 둔 채 본문을 실행했다. `static-get` 이 "from http"였다. 같은 앱에 새 CLI 의 conform 은 HTTP 줄만 실패해 "통과 54 · 실패 1 · 미실행 12"다
+- 고친 SDK. Godot CI(run 50718545492 · 4.5.2 · 4.7.2 첫째 · 둘째 클라이언트) conform 이 모두 "통과 55 · 실패 0 · 미실행 12"이고 HTTP 줄이 통과한다
+- 고친 SDK 를 이 맥에서. godot run 50719669493(커밋 60aa24b)이 구운 macOS 앱(Godot 4.7.2 · SDK 0.9.0)에 같은 요청을 쓰면 답 없이 바로 끊고 Note 가 "before-http" 그대로다. conform 은 "통과 55 · 실패 0 · 미실행 12"다
+- Unity 도 이 맥에서 같은 방법으로. 고치기 전(sample run 48739504352 의 macOS 앱 · 6000.0.84f1 · 옛 Input · SDK 0.21.0)은 본문을 실행해 Note 가 "from http"가 됐고 conform 이 "통과 60 · 실패 1 · 미실행 6"이다. 고친 것(sample run 50718545517 · SDK 0.22.0)은 답 없이 끊고 Note 가 그대로이며 conform 이 "통과 61 · 실패 0 · 미실행 6"이다(미실행은 패드 다섯 · 일시정지). 짧은 이름 `TouchProbe.Note` 로 static 을 읽고 써서 `TypeNamed` 이 들고 있는 타입으로도 답한다
+- 이 맥. `npm test` 135개 중 통과 134 · 건너뜀 1(Windows 전용). C# 컴파일 검사 6000.0 · 입력 설정 넷(legacy · both · new · webgl) 통과. Robot 7.5.1 로 `\=` · `\#` 가 "Wait Until Keyword Succeeds" 를 거쳐도 원래 글자로 가는 것을 따로 돌려 봤다
+- CI. sdk-compile(2021.3 · 2022.3 · 6000.0 · meta) · cli(ubuntu · windows) · drivers · godot export 통과. sample run 50718545517 은 빌드 10개가 모두 통과했고 `conform-windows`(Unity 6000.0.84f1 · Input System · SDK 0.22.0) 첫째 · 둘째 클라이언트가 "통과 66 · 실패 0 · 미실행 1"이며 HTTP 줄이 통과한다
+- relay 의 잘못된 hello 는 고치기 전 `dist/relay.js` 에 `hello null` · `hello {"deviceId":123}` 을 보내 uncaughtException 으로 죽는 것을 먼저 봤다. `hello 7` 은 key `?@` 로 목록에 들었다
+- 진척 페이지(https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK)는 이 세션의 artifact 도구에서 찾지 못해 고치지 못했다

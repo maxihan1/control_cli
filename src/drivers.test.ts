@@ -35,12 +35,12 @@ const BRIDGES = [
 ];
 
 for (const b of BRIDGES) {
-  test(`${b.lang} 다리 — 가짜 표준 화면(TCP)에 conform 65줄 통과 · 일시정지만 미실행`, { skip: !has(b.tool) && `${b.tool} 없음` }, async () => {
+  test(`${b.lang} 다리 — 가짜 표준 화면(TCP)에 conform 65줄 통과 · 일시정지 · HTTP 줄만 미실행`, { skip: !has(b.tool) && `${b.tool} 없음` }, async () => {
     const pc = await fakeTcp(standardScreen());
     const d = driverLink(b.cmd, { ...process.env, CONTROL_CLI_GAME: `tcp://127.0.0.1:${pc.port}` });
     try {
       const r = await conform(new Game(d.link));
-      assert.deepEqual([r.passed, r.failed, r.skipped], [65, 0, 1], report(r));
+      assert.deepEqual([r.passed, r.failed, r.skipped], [65, 0, 2], report(r));
     } finally {
       d.close();
       pc.server.close();
@@ -58,7 +58,7 @@ for (const b of BRIDGES) {
       const games = (await (await fetch(`${url}/games`, { headers: { Authorization: 'Bearer s3cret' } })).json()) as { value: { key: string }[] };
       assert.deepEqual(games.value.map((g) => g.key), ['com.fake.game@fake-dev']);
       const r = await conform(new Game(d.link));
-      assert.deepEqual([r.passed, r.failed, r.skipped], [65, 0, 1], report(r));
+      assert.deepEqual([r.passed, r.failed, r.skipped], [65, 0, 2], report(r));
       await assert.rejects(new Game(wrong.link).ping(), /토큰/);
     } finally {
       d.close();
@@ -83,7 +83,7 @@ test('CLI conform --driver — PC 세션 주소를 다리에 넘기고 머리에
     await cli('-s=drv', 'open', '--pc', '--port', String(pc.port));
     const out = await cli('-s=drv', 'conform', '--port', String(pc.port), '--driver', BRIDGES[0].cmd);
     assert.match(out, /^드라이버 — python3 .*\nconform — com\.fake\.game/);
-    assert.match(out, /통과 65 · 실패 0 · 미실행 1$/);
+    assert.match(out, /통과 66 · 실패 0 · 미실행 1$/);
     await cli('-s=drv', 'close');
   } finally {
     pc.server.close();
@@ -104,6 +104,24 @@ test('Robot — Python 드라이버를 라이브러리로 표준 화면 suite �
       p.on('close', (code) => resolve({ code, text }));
     });
     assert.equal(r.code, 0, r.text);
+  } finally {
+    pc.server.close();
+  }
+});
+
+test('Robot — 숫자 · 참거짓 인자를 글자로 적어도(count=2 · inactive=true) 드라이버가 수 · 참거짓으로 보낸다', { skip: !has('robot') && 'robot 없음' }, async () => {
+  const game = standardScreen();
+  const pc = await fakeTcp(game);
+  const dir = await mkdtemp(join(tmpdir(), 'control-cli-robot-'));
+  const file = join(dir, 'numbers.robot');
+  await writeFile(file, ['*** Settings ***', 'Library           control_cli.Game    %{CONTROL_CLI_GAME}', '', '*** Test Cases ***', '숫자 인자', '    Tap    10    20    count=2', '    Click    LoginButton    count=2    interval=0.05', '    Find    HiddenText    inactive=true', ''].join('\n'));
+  try {
+    const r = await exec('robot', ['--pythonpath', join(ROOT, 'drivers/python'), '--outputdir', dir, '--console', 'dotted', file], { CONTROL_CLI_GAME: `tcp://127.0.0.1:${pc.port}` });
+    assert.equal(r.code, 0, r.text);
+    const sent = (cmd: string) => game.commands.find((c) => c.cmd === cmd);
+    assert.deepEqual(sent('tap'), { cmd: 'tap', x: 10, y: 20, count: 2 });
+    assert.deepEqual(sent('click'), { cmd: 'click', target: 'LoginButton', count: 2, interval: 0.05 });
+    assert.deepEqual(sent('find'), { cmd: 'find', target: 'HiddenText', inactive: true });
   } finally {
     pc.server.close();
   }

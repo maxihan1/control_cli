@@ -18,6 +18,7 @@
 - **CWX-F3-01 PC UI 점검 끝**. `v0.26.0`(CLI 0.26.0 · SDK 그대로). `ui-check on|off` 가 잡은 PC 의 게임 화면 UI 점검을 켜고 끈다. kit 은 `pcUiCheckOn(farm, serial)` 이 준 sessionId 를 쓴다(test_platform CWX-F4-01). Device VISION 쪽은 아직 배포 전이라 가짜 팜으로만 확인했다
 - **창 훑기 화면만 적기 끝**. `v0.27.0`(CLI 0.27.0 · SDK 그대로). `crawl` 은 글자도 버튼도 없는 새 오브젝트(로직 · 강조 그림)를 창으로 적지 않고 닫히길 기다리지도 않는다(`snapshot.ts` `keeps`). 장면이 바뀌면 새 뿌리를 앞 장면의 창으로 적지 않고 `scene:<새 장면>` 한 줄로 남긴 뒤 되돌린다. test_platform 변환기는 `scene:` 줄마다 그 장면으로 키를 지어야 한다
 - **M1 멀티 플레이 조작 끝**. PR #67 · `v0.29.0`(CLI 0.29.0 · Unity SDK 0.21.0 · Godot SDK 0.8.0). 가상 패드 번호 1~4(`pad` · `key` · `key-down` · `key-up` 의 `--pad`, caps `multipad`)로 로컬 멀티, 세션마다 hold 기록(`held-<세션>` · `ticket-<세션>`)과 `release --all` 로 PC · 폰 여러 대를 같이 쥔다. 칸은 이 파일 `## M1`, 계획은 [m1-plan.md](m1-plan.md). CAT(Mono · 6000.3)에 넣을 Runtime DLL 은 CAT 빌드 Managed 를 참조로 dotnet 으로 굽는다(context-notes "M1 확인")
+- **전체 리뷰 끝**(2026-12-21). PR #70 · `v0.30.0`(CLI 0.30.0 · Unity SDK 0.22.0 · Godot SDK 0.9.0). 재현으로 확인한 결함을 고쳤다. relay 는 형태가 틀린 hello 에 죽지 않고, 토큰이 없으면 보낸 쪽 주소와 함께 `Origin` · `Host` 도 본다. SDK 포트는 `{` 로 시작하지 않는 줄에 끊는다(게임은 새 SDK 로 다시 빌드해야 실린다). conform 은 67줄이고 옛 SDK 는 HTTP 줄이 실패한다. `--help` · `--version` 이 생겼다. README 설치 예시의 tag 는 판을 올릴 때 같이 고친다(`cli.test` 가 본다). 항목은 이 파일 `## 전체 리뷰`, 결정이 필요해 남긴 것은 맨 끝 `## 남은 일`
 - 진척 페이지(전체) — https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK (db 의 `meta/state` · `phases`(U0~U8 · P0~P10 · 번외, `done`/`total` 은 체크리스트 칸 수) · `tasks`(지금 단계 Task) · `log`). 체크리스트 칸을 바꾸거나 Task 가 끝날 때마다 ArtifactData 로 고친다(`status` 는 done · partial · doing · blocked · todo) — 페이지는 다시 publish 하지 않는다
 - 실기기 길 — 팜 토큰 길이 401(아래 「팜 연결」)이라 이 맥에 USB 로 꽂힌 폰에 adb 로 깔고 켠다(`open --relay` 는 깔기와 상관없이 붙는다). CI APK 는 잡마다 서명 키가 달라 다른 빌드로 바꿀 때 `adb uninstall` 이 먼저다 — 자동 권한이 막아 사용자가 `! ~/Library/Android/sdk/platform-tools/adb -s <serial> uninstall com.maxihan1.controlcli.sample` 로 지운다. `adb install` 출력은 자르지 말고 끝까지 본다(실패를 놓치면 옛 앱이 돈다)
 - 밖 공개 relay 시험 — cloudflared quick tunnel(`cloudflared tunnel --url http://127.0.0.1:<토큰 relay 포트>`, 계정 없는 임시 `trycloudflare.com` 주소)이 `wss` 를 그대로 넘긴다. 토큰은 job tmp 에만, 시험 뒤 터널 · relay 를 끈다. `farm.maxihan.com` 은 Devicefarm 의 SSH 터널이라 손대지 않는다
@@ -191,11 +192,30 @@
 - [x] `conform` 초록(CI · 이 맥) · README. CI Windows 첫째 · 둘째 65/0/1 · Godot 4.5.2 · 4.7.2 첫째 · 둘째 54/0/12(패드 번호 줄은 `pad` 가 없어 미실행) · sample 빌드 10개. 이 맥 macOS 앱(CI 빌드 6000.0 · Input System) 65/0/1, 패드 4개(xbox · ps5 · switch · generic)가 장치 4개로 보이고 패드마다 아래 단추가 1000 · 0010 · 0001 · 1111 로 갔다. README 는 "여러 디바이스" 절 · "가상 패드" 로컬 멀티 · 명령 표
 - [x] VISION 실물(폰 한 대). `-s=p2 hold` 가 폰을 잡아 `held-p2` · `ticket-p2` 를 남기고, 그때 `-s=host hold --pc` 는 pc-pc1 사용 중이라 409 · 종료 코드 3 으로 거절되며 p2 기록은 그대로였다. `release --all` 이 p2 를 놓고 기록을 지웠다. PC + 폰 동시 확인은 test_platform 세션에 맡겼다(사용자 "확인은 메인세션에 맡기자", 맨 끝 남은 일)
 
+## 전체 리뷰 (2026-12-21)
+2026-12-21 사용자 "전체 코드 리뷰 먼저 하고 누락된 항목이나 추가 구현할 항목이 있는지 살펴보고 구현 진행하자". 번호 없는 머리라 다음 단계로 고르지 않는다. PR #70 · CLI 0.30.0 · Unity SDK 0.22.0 · Godot SDK 0.9.0. 재현으로 확인한 것만 고쳤고, 고른 이유와 확인은 context-notes "전체 리뷰"에 있다.
+- [x] relay 가 형태가 틀린 hello(`hello null` · `deviceId` 가 숫자)에 죽지 않고 그 연결만 끊는다
+- [x] 토큰 없는 relay 가 이 컴퓨터 브라우저에서 연 사이트의 요청을 받지 않는다(`Origin` 이 붙었거나 `Host` 가 `127.0.0.1` · `localhost` 가 아니면 거절)
+- [x] SDK 포트가 `{` 로 시작하지 않는 줄에 답 없이 끊는다(Unity `ControlServer.Serve` · Godot `_poll_tcp`). 브라우저가 보낸 HTTP 요청의 본문 줄이 명령으로 읽히던 것이다. conform 에 이 컴퓨터 PC 세션에서 도는 줄 하나를 더해 표준 화면이 67줄이다
+- [x] 장면을 경로(`Assets/Scenes/Shop.unity` · `res://shop.tscn`)로 열어도 `loadScene` · `waitForScene` 이 끝난다
+- [x] `hold --pc` 가 환경값 `PLATFORM_DEVICE_UDID` 의 폰보다 먼저다
+- [x] `crawl --exclude` 정규식의 g · y flag 를 뗀다(제외한 버튼이 번갈아 눌렸다)
+- [x] `open --relay` 가 게임을 못 고른 채 남긴 세션은 명령을 거절한다(이 컴퓨터 13100 포트로 가던 것)
+- [x] 세션 이름 `session` 이 `held-session`(기본 세션의 PC 녹화 기록)을 자기 할당 기록으로 읽지 않는다
+- [x] `timescale-set` · `tap` · `find-at` · `click --at` 이 빈 글자를 0 으로 읽지 않는다
+- [x] 팜 · relay 에 닿지 못하면 `fetch failed` 대신 주소를, 한도를 넘기면 몇 초였는지 알린다(`link.ts` `fetchError`)
+- [x] `instrument` 가 프로젝트 안에 넣은 SDK 자신의 asmdef(`ControlCli.*`)는 건너뛴다
+- [x] Python 드라이버가 Robot 의 글자 인자(`count=2` · `inactive=true`)를 수 · 참거짓으로 보낸다(`npm run drivers` 가 type hint 를 붙인다)
+- [x] Recorder 내보내기가 CR(TS) · `#` · `=`(Robot)을 감싼다
+- [x] Unity `Props.TypeNamed` 이 찾은 타입을 들고 있는다(짧은 이름 static `watch` 가 매 프레임 모든 어셈블리를 훑던 것)
+- [x] `control-cli --help` · `-h` · `--version`, 라이브러리 입구의 타입 export, README 설치 tag(판과 같은지 `cli.test` 가 본다) · 지원 표, 올라가 있던 `.pyc` 추적 해제
+- [x] `conform` 초록(CI · 이 맥). CI Windows 첫째 · 둘째 66/0/1 · Godot 4.5.2 · 4.7.2 첫째 · 둘째 55/0/12 · sample 빌드 10개(run 50718545517). 이 맥 macOS 앱은 Unity(CI 빌드 6000.0 · 옛 Input) 61/0/6 · Godot 4.7.2 55/0/12. 고치기 전 빌드는 HTTP 줄만 실패한다(Unity SDK 0.21.0 60/1/6 · Godot SDK 0.8.0 54/1/12)
+
 ## 남은 일
 번호 없는 머리라 다음 단계로 고르지 않는다.
 - [ ] 이 맥에서 Unity 6000.3.10f1 로 직접 구운 샘플(옛 Input)이 옛 Input 탐침 줄 8개(TouchText · InputText)에서 실패한다. main SDK 0.14.0 으로 구워도 같고, CI 가 구운 6000.0 빌드는 통과한다. 굽는 법(console checklist "이 맥에서 굽는 법")의 차이를 찾는다 (PR #58 남은 것). L2 때 같은 6000.3.10f1 로 Input System(`-activeInputHandler 1` · inputsystem 1.18.0)으로 구운 샘플은 이 8줄까지 61/0/1 통과했다. 옛 Input 빌드에서만 생긴다
 - [ ] relay 를 구운 빌드로 한 PC 에 클라이언트 둘을 띄워 relay key 가 `<앱>@<id>` · `<앱>@<id>:13102` 로 나뉘는지 실측한다. 지금은 relay 테스트(가짜 게임 hello 의 `port`)로만 봤다 (PR #61 남은 것)
-- [ ] 암호화 정수 타입(핵 방지용)을 쓰는 실제 빌드에서 `get` · `search` 가 값을 읽는지 확인한다. plan.md 6절 끝 "실제 빌드로 확인만" 이 L1~L5 어느 PR 에도 없었다 (PR #62 남은 것)
+- [ ] 암호화 정수 타입(핵 방지용)을 쓰는 실제 빌드에서 `get` · `search` 가 값을 읽는지 확인한다. plan.md 6절 끝 "실제 빌드로 확인만" 이 L1~L5 어느 PR 에도 없었다 (PR #62 남은 것). 코드로 미리 본 것(2026-12-21 · PR #70). `get` 은 그 타입이 `ToString()` 으로 값을 돌려주면 글자로 읽힌다(`Props.Value` 는 모르는 타입을 `ToString()` 글자로 준다). `search` 는 struct 안의 필드(암호화된 값)만 훑고 struct 자체의 값과는 비교하지 않아 못 찾을 것이다(`Search.See`). 실제 빌드에서 그렇게 나오면 `See` 가 게임 타입 객체의 `Props.Value` 를 찾는 글자와 비교하게 고친다
 - [ ] Godot class_name 스크립트의 static 변수는 `search` 가 보지 않는다(autoload 는 본다). 요청이 오면 더한다 (PR #62 남은 것)
 - [x] CWX-F3-01 PC 게임 화면 UI 점검 켜기 · 끄기(test_platform 계획 `~/.claude/plans/compat-windows-plan.md` · Devicefarm 안내서 15절 · ADR-070). `src/vision.ts` `pcUiCheckOn` · `pcUiCheckOff` 와 CLI `ui-check on|off`, `v0.26.0`. 실물 PC 확인은 VISION 배포 뒤 test_platform CWX-F7-01 몫이다
 - [x] 창 훑기가 화면이 아닌 것을 창으로 적던 것 두 가지(Cats Go! PC 커버리지 34화면 중 6화면, test_platform PR #1311 뒤). 글자도 버튼도 없는 새 오브젝트는 창이 아니고, 장면이 바뀌면 `scene:<새 장면>` 한 줄로 남긴다. `src/crawl.ts`, `v0.27.0`. test_platform 변환기(`scripts/authoring-game-crawl.ts` `창목록`)가 그 줄의 장면으로 키를 지어야 한다
@@ -204,3 +224,7 @@
 - [x] VISION 에서 PC 1대 + 폰 1대를 두 세션으로 같이 잡아 조작하고 `release --all` 로 함께 놓는다 (PR #67 남은 것). 2026-12-11 test_platform FQS 세션이 control-cli 0.29.0 으로 확인했다. `-s=host hold --pc` 는 pc-pc1, `-s=p2 hold` 는 R3CR10TCVCD 를 잡아 기록이 `held-host` · `held-p2` · `ticket-host` · `ticket-p2` · `recording-host` 로 나뉘었다. `-s=host open --app "Cats Go"` 는 SDK 0.21.0(CAT 빌드 78, Runtime DLL 교체)이고 caps 에 `multipad`, 가상 패드 1~4 를 만들었다. `release --all` 은 "2개 놓음" 과 세션마다 한 줄을 내고 기록 파일을 다 지웠다
 - [ ] Godot 가상 패드 번호는 조이패드 이벤트의 `device` 로만 나눈다. `Input.get_connected_joypads()` 로 자리를 정하는 Godot 게임은 못 나눈다. 요청이 오면 본다 (PR #67 남은 것)
 - [ ] Godot SDK `tree` 에는 `visible` 이 없다. 명세 대상이 Unity 라서다. Godot PC 게임을 호환성 점검에 쓰게 되면 더한다 (PR #66 남은 것)
+- [ ] 이미 디바이스를 잡은 세션에서 `hold` 를 다시 부르면 할당 기록 · 번호표를 새 디바이스 것으로 덮어써 앞 디바이스를 놓을 방법이 없어진다(`release --udid` 는 번호표 없이 보낸다). 잡은 시간이 끝날 때까지 팜에서 빠진다. 거절할지 앞 것을 먼저 놓을지는 test_platform 의 hold 흐름(끝난 기록을 남긴 채 다시 잡는지)을 보고 정한다 (PR #70 리뷰에서 나온 것)
+- [ ] 세션 없이 `inspect` 를 부르면 다시 여는 `open` 이 환경값 `PLATFORM_APP` 을 읽어 팜 · USB 에서 앱을 다시 깐다. last-open 에 앱을 안 적는 취지(켜진 게임에 붙기만)와 다르다. 팜은 깔지 않고 붙을 방법이 없어 안내 문구부터 정해야 한다 (PR #70 리뷰에서 나온 것)
+- [ ] 화면 전체를 덮는 터치 panel(raycastTarget 이 켜진 투명 Image)이 있는 게임에서는 `click` 이 "덮고 있습니다"로 실패해 월드 오브젝트를 못 누른다. 게임이 `Input` 과 자체 raycast 로 그 터치를 받아도 그렇다. 지금은 `touch-down` · `touch-up` 이나 `find` 의 x · y 로 `tap` 을 쓴다. `click` 에 확인을 건너뛰는 옵션을 둘지는 kit 의 `game.click` 과 같이 정한다 (PR #70 리뷰에서 나온 것)
+- [ ] relay 가 받는 frame 길이에 상한이 없다. 게임 쪽 연결은 토큰 없이 받아서 큰 길이를 적은 frame 으로 relay 의 메모리를 채울 수 있다. 스크린샷 답(수 MB)보다 넉넉한 상한을 정해 넘으면 끊는다 (PR #70 리뷰에서 나온 것)

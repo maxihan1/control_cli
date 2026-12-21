@@ -7,11 +7,11 @@ import { join, sep } from 'node:path';
 import { after, before, test } from 'node:test';
 
 import { capabilities } from './appium.js';
-import { REFUSED_EXIT, run, TIMING } from './cli.js';
+import { HELP, REFUSED_EXIT, run, TIMING } from './cli.js';
 import { CONFORM } from './conform.js';
 import { button, fakeFarm, FakeGame, fakeRelayGame, fakeTcp, fakeUsbmux, node, standardScreen } from './fake-game.js';
 import { READY, SETTLE, WAIT } from './game.js';
-import { GAME_PORT } from './link.js';
+import { fetchError, GAME_PORT } from './link.js';
 import { relay } from './relay.js';
 
 const WIN = process.platform === 'win32';
@@ -268,7 +268,7 @@ test('conform — 표준 화면이면 PC 는 일시정지 줄만 미실행, 다�
   const bad = await fakeTcp(new FakeGame([node('Boot')]));
   try {
     await cli('-s=cf', 'open', '--pc', '--port', String(ok.port));
-    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 65 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=cf', 'conform', '--port', String(ok.port)), /통과 66 · 실패 0 · 미실행 1$/);
     await cli('-s=cf', 'close');
     await cli('-s=cf2', 'open', '--pc', '--port', String(bad.port));
     await assert.rejects(cli('-s=cf2', 'conform', '--port', String(bad.port)), /통과 \d+ · 실패 [1-9]/);
@@ -376,14 +376,14 @@ test('hold 는 번호를 줘도 · 빈 폰을 골라도 exclusive 를 싣고, �
   }
 });
 
-test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 66줄 통과', async () => {
+test('conform — 팜은 Appium 으로 앱을 뒤로 보내 일시정지 줄까지 66줄 통과하고, 게임 포트에 바로 닿지 않아 HTTP 줄만 미실행', async () => {
   const f = await fakeFarm(standardScreen());
   const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
   const fc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_APP: 'http://builds/qa.apk' }, dir: own });
   try {
     await fc('hold');
     await fc('-s=fc', 'open');
-    assert.match(await fc('-s=fc', 'conform'), /통과 66 · 실패 0 · 미실행 0$/);
+    assert.match(await fc('-s=fc', 'conform'), /통과 66 · 실패 0 · 미실행 1$/);
     assert.ok(f.seen.includes('POST /wd/hub/session/S1/execute/sync'));
     await fc('-s=fc', 'close');
     await fc('release');
@@ -677,6 +677,81 @@ test('instrument 는 --ref 가 없으면 이 CLI 판 tag 로 SDK 를 고정한�
   assert.ok((await readFile(join(root, 'Packages', 'manifest.json'), 'utf8')).includes(`?path=/sdk/unity#v${version}"`));
 });
 
+test('README 의 설치 예시 tag 는 이 CLI 판이다. 판을 올리면 같이 고친다', async () => {
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const tags = [...readme.matchAll(/npm i -[Dg] github:maxihan1\/control_cli#(v[\d.]+)/g)].map((m) => m[1]);
+  assert.deepEqual(tags, [`v${version}`, `v${version}`]);
+});
+
+test('--help · -h 는 help 와 같고 --version · version 은 CLI 판을 찍는다. 세션이 없어도 된다', async () => {
+  for (const argv of [['--help'], ['-h'], ['click', 'X', '--help']]) assert.equal(await cli(...argv), HELP);
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  assert.equal(await cli('--version'), version);
+  assert.equal(await cli('version'), version);
+  assert.match(HELP, /help · --version/);
+});
+
+test('빈 글자는 0 이 아니다. timescale-set · tap · find-at · click --at 이 형태를 알리며 거절하고 게임에 보내지 않는다', async () => {
+  const pc = await fakeTcp(game);
+  await cli('-s=blank', 'open', '--pc', '--port', String(pc.port));
+  const sent = game.commands.length;
+  try {
+    await assert.rejects(cli('-s=blank', 'timescale-set', ''), /timescale-set <배율> 꼴이어야/);
+    await assert.rejects(cli('-s=blank', 'tap', '', '5'), /tap <x> <y> 꼴이어야/);
+    await assert.rejects(cli('-s=blank', 'find-at', '5', ' '), /find-at <x> <y>/);
+    await assert.rejects(cli('-s=blank', 'click', 'LoginButton', '--at', '0.5,'), /--at 은/);
+    assert.equal(game.commands.length, sent);
+  } finally {
+    await cli('-s=blank', 'close');
+    pc.server.close();
+  }
+});
+
+test('팜 · relay 에 닿지 못하면 fetch failed 대신 어느 주소에 못 닿았는지 알리고, 한도를 넘기면 몇 초였는지 알린다', async () => {
+  const none = { env: {}, dir };
+  await assert.rejects(run(['hold', '--url', 'http://127.0.0.1:9/wd/hub'], none), /http:\/\/127\.0\.0\.1:9 에 닿지 못했습니다/);
+  await assert.rejects(run(['relay', 'status', 'http://127.0.0.1:9'], none), /relay http:\/\/127\.0\.0\.1:9 에 닿지 못했습니다/);
+  await cli('hold');
+  await cli('-s=down', 'open');
+  try {
+    await assert.rejects(cli('-s=down', 'ping', '--url', 'http://127.0.0.1:9/wd/hub'), /디바이스 팜 http:\/\/127\.0\.0\.1:9 에 닿지 못했습니다/);
+  } finally {
+    await cli('-s=down', 'close');
+    await cli('release');
+  }
+  assert.equal((fetchError(new DOMException('aborted', 'TimeoutError'), '디바이스 팜 http://farm', 20_000) as Error).message, '디바이스 팜 http://farm 이 20초 안에 답하지 않았습니다');
+  const other = new Error('다른 오류');
+  assert.equal(fetchError(other, '디바이스 팜 http://farm', 20_000), other);
+});
+
+test('hold --pc 는 환경값 PLATFORM_DEVICE_UDID 에 폰이 있어도 PC 를 잡는다', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  const pc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_DEVICE_UDID: 'R1' }, dir: own });
+  try {
+    assert.match(await pc('hold', '--pc'), /PC pc-pc1 잡음/);
+    assert.ok(f.seen.includes('POST /api/devices/acquire'));
+    await pc('release');
+  } finally {
+    f.server.close();
+  }
+});
+
+test('세션 이름 session 은 기본 세션의 PC 녹화 기록(held-session)을 자기 할당 기록으로 읽지 않는다', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  const pc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url }, dir: own });
+  try {
+    await pc('hold', '--pc');
+    assert.equal(await readFile(join(own, 'held-session'), 'utf8'), 'hold-1');
+    // 자기 기록이 없는 세션은 기본 세션 기록을 쓴다. session 도 같다
+    assert.match(await pc('-s=session', 'release'), /PC pc-pc1 놓음/);
+  } finally {
+    f.server.close();
+  }
+});
+
 test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고 모두 통과하고, 다시 붙어도 같은 세션으로 간다', async () => {
   const r = relay();
   await new Promise<void>((ok) => r.listen(0, '127.0.0.1', ok));
@@ -685,7 +760,7 @@ test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고
   let ws = await fakeRelayGame(game, url);
   try {
     assert.match(await cli('-s=relay', 'open', '--relay', url), /^세션 relay 열림 — com\.fake\.game 1\.0 \(relay · macOS · FakeBook\) · fake 0 · SDK 0\.3\.0/m);
-    assert.match(await cli('-s=relay', 'conform'), /\n통과 65 · 실패 0 · 미실행 1$/);
+    assert.match(await cli('-s=relay', 'conform'), /\n통과 65 · 실패 0 · 미실행 2$/);
     ws.close();
     // relay 가 끊김을 알기 전이면 502(끊겼습니다), 안 뒤면 404(붙어 있지 않습니다)
     await assert.rejects(cli('-s=relay', 'snapshot'), /relay 에 붙어 있지 않습니다|relay 와 끊겼습니다/);
@@ -709,6 +784,8 @@ test('relay 에 게임이 여럿이면 목록을 보이고 --game 으로 고른�
   const b = await fakeRelayGame(standardScreen(), url);
   try {
     await assert.rejects(cli('-s=two', 'open', '--relay', url), /게임이 2개 붙어 있습니다 — --game 으로 고릅니다\n  com\.fake\.game 1\.0 · /);
+    // 게임을 못 고른 채 남은 세션의 명령은 이 컴퓨터 13100 포트(다른 PC 게임)로 보내지 않는다
+    await assert.rejects(cli('-s=two', 'ping'), /relay 에서 게임을 고르지 못한 세션입니다\. close 뒤 다시 open 합니다/);
     await cli('-s=two', 'close');
     assert.match(await cli('-s=two', 'open', '--relay', url, '--game', 'SM-A325N'), /\(relay · Android · SM-A325N\)/);
     assert.match(await cli('relay', 'status', url), /^relay http:\/\/127\.0\.0\.1:\d+ — 게임 2개\n  com\.fake\.game 1\.0 · /);

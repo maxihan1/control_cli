@@ -94,6 +94,15 @@ test('--exclude 에 맞는 버튼은 안 누르고, 뒤로 키 없이 못 닫는
   assert.ok(!fake.clicks.includes('/HudCanvas/ShopButton'));
 });
 
+test('--exclude 정규식에 g · y flag 를 줘도 맞는 버튼을 하나도 누르지 않는다', async () => {
+  for (const exclude of ['/Button/g', '/.*Button/y']) {
+    const fake = hud();
+    const out = await mkdtemp(join(tmpdir(), 'crawl-'));
+    assert.match(await crawl(gameOf(fake), { out, exclude: [exclude] }), /- 창 1개 · 누른 버튼 0개/, exclude);
+    assert.deepEqual(fake.clicks, [], exclude);
+  }
+});
+
 test('이름이 같은 뿌리(Canvas 둘) 아래 버튼도 누르고, 도중 오류에도 그때까지 찍은 목록을 남긴다', async () => {
   const layer = node('Layer', {}, []);
   const fake = new FakeGame([

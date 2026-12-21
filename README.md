@@ -15,13 +15,13 @@ Unity · Godot 게임을 자동화 테스트로 조작하는 SDK 와 CLI.
 
 | 무엇 | 받는 것 | 실기기로 확인 | 컴파일만 확인 |
 |---|---|---|---|
-| Unity 판 | 2021.3 · 2022.3 · 6000.0 | 6000.0 (Ashveil) | 2021.3 · 2022.3 |
-| UI | uGUI · TextMeshPro · UI Toolkit(UIDocument) | uGUI | TMP · UI Toolkit (`layout` 은 uGUI 만) |
-| 입력 | 옛 Input · 새 Input System · 둘 다 | 옛 Input | Input System(Touchscreen · Mouse · Keyboard) |
+| Unity 판 | 2021.3 · 2022.3 · 6000.0 | 6000.0 (Ashveil · 샘플) · 2022.3 · 2021.3 (샘플 conform — 팜 폰) | — |
+| UI | uGUI · TextMeshPro · UI Toolkit(UIDocument) | uGUI · TMP · UI Toolkit (샘플 conform — `layout` 은 uGUI 만) | — |
+| 입력 | 옛 Input · 새 Input System · 둘 다 | 옛 Input · Input System(Touchscreen · Mouse · Keyboard) · 둘 다 (샘플 conform — 팜 폰 · macOS) | — |
 | 가상 패드 | PlayStation(PS5 · PS4) · Switch · Xbox · 종류 없는 패드 — Input System 게임 · PC 빌드(SDK 0.12.0) | macOS(Unity 6000.0 · Input System 1.11.2, Unity 6000.3 · Input System 1.18.0) · Windows(GitHub runner · Unity 6000.0 · Input System 1.11.2 — xbox 가 `XInputControllerWindows`) — conform 패드 줄 넷 · Windows 실제 PC(디바이스 팜 pc-pc1 · Boss Room · Unity 6000.3 · Input System 1.18.0) — 패드 넷 · 십자키로 UI 선택 이동 · 확인 버튼이 콘솔 자리대로 · 창 초점 없이도 | 실물 패드를 꽂은 채 · `PlayerInput` 을 쓰는 실제 게임 |
 | 플랫폼 | Android(팜 · USB) · PC(Windows · macOS · Linux) · iOS(USB, 17+) · WebGL(브라우저 → relay) | Android · macOS · Linux(Docker) · WebGL(Chrome) · Windows(GitHub runner — GPU 없는 가상 기계 · 디바이스 팜 PC `pc-pc1` 에서 Boss Room zip 깔기 · 켜기 · 명령 · 스크린샷 · 녹화) | iOS (CLI 는 가짜 게임 · 가짜 usbmuxd 로 테스트) |
 | 드라이버 | Python · C# · Java · Robot Framework (TCP · relay) | Python · Java · C# · Robot (Unity · Godot macOS 앱) | — |
-| Godot | 4.5 이상 · Control UI · 3D 물리 · PC · Android · 웹(relay) | 4.5.2 · 4.7.2 Linux(CI xvfb) · 4.7.2 macOS 앱 · Android(USB) · 웹(Chrome) — conform 47/0/6 | iOS(빌드 안 함) |
+| Godot | 4.5 이상 · Control UI · 3D 물리 · PC · Android · 웹(relay) | 4.5.2 · 4.7.2 Linux(CI xvfb) · 4.7.2 macOS 앱 · Android(USB) · 웹(Chrome) — conform 은 CI Linux 가 판마다 다시 돈다(SDK 0.9.0 은 55/0/12). macOS 앱 · Android · 웹은 SDK 0.1.0 때 47/0/6 | iOS(빌드 안 함) |
 | 인스펙터 · Recorder | `control-cli inspect`(로컬 웹 화면) · 기록 → TS · Python · C# · Java · Robot | Unity 6000.0 · Godot 4.7.2 macOS 앱(기록 → `replay` · 다섯 언어 초록) · Chrome | — |
 
 「컴파일만 확인」은 `tools/unity-compile-check` 9개 구성과 CLI 테스트까지다 — 샘플 Unity 프로젝트(`sample/`)를 CI 가 판 · 입력 · 플랫폼마다 구워(`.github/workflows/sample.yml`, Unity 라이선스 Secret 필요) 실기기에서 돌려 봐야 「실기기로 확인」으로 옮긴다.
@@ -73,8 +73,8 @@ Unity 와 낱말이 다른 곳 — 주소는 노드 경로(Godot 는 같은 이�
 ## CLI
 
 ```bash
-npm i -D github:maxihan1/control_cli#v0.8.0
-npx control-cli help
+npm i -D github:maxihan1/control_cli#v0.30.0
+npx control-cli help          # --help · -h 도 같다. CLI 판은 --version
 ```
 
 ### 루프 — 디바이스 팜
@@ -221,7 +221,7 @@ npx control-cli open --relay wss://relay.<도메인>
 
 - 게임은 켜질 때 구운 주소의 `/game` 에 걸고 hello 한 줄(ping 답 + 플랫폼 · 기종 · 기기 이름 · 기기 id)을 보낸다. 못 붙거나 끊기면 2초마다 다시 건다. 게임 key 는 `<앱>@<기기 id 앞 8자>` 라 게임을 다시 켜도 같은 세션으로 간다(한 PC 에서 13100 이 아닌 포트로 띄운 클라이언트는 뒤에 `:<포트>`)
 - `open --relay` 가 띄운 relay 는 백그라운드로 돌고(기록 `.control-cli/relay.log`) `close` 가 끄지 않는다 — 다음 `open` · 다른 세션이 쓴다. 이 컴퓨터 주소(`127.0.0.1` · `localhost`)만 띄우고, 밖 주소에 relay 가 없으면 실패한다
-- 권한 — 토큰 없이 띄운 relay 는 이 컴퓨터에서 온 명령만 받는다. `relay --token <비밀값>`(또는 `CONTROL_CLI_RELAY_TOKEN` · Keychain `control-cli-relay`)으로 띄우면 모든 명령에 `Authorization: Bearer` 를 본다 — 터널은 요청을 `127.0.0.1` 에서 온 것처럼 넘기므로 밖 공개는 늘 토큰이다. 게임 입구(`/game`)는 토큰을 받지 않는다(APK 를 풀면 구운 값이 다 보인다)
+- 권한 — 토큰 없이 띄운 relay 는 이 컴퓨터에서 온 명령만 받는다. 이 컴퓨터 브라우저에서 연 사이트가 보낸 요청도 거절한다(`Origin` 이 붙었거나 `Host` 가 `127.0.0.1` · `localhost` 가 아닌 요청. CLI · 드라이버는 그대로 된다). `relay --token <비밀값>`(또는 `CONTROL_CLI_RELAY_TOKEN` · Keychain `control-cli-relay`)으로 띄우면 모든 명령에 `Authorization: Bearer` 를 본다 — 터널은 요청을 `127.0.0.1` 에서 온 것처럼 넘기므로 밖 공개는 늘 토큰이다. 게임 입구(`/game`)는 토큰을 받지 않는다(APK 를 풀면 구운 값이 다 보인다)
 - 시간 초과 — 게임 10초 → relay 15초 → CLI 20초. 명령 중 게임이 끊기면 「명령이 실행됐을 수도 있습니다」로 실패한다
 - iOS 는 같은 Wi-Fi 의 relay 로 걸면 「로컬 네트워크」 허락을 묻는다 — relay 주소를 구운 iOS 빌드는 SDK 빌드 훅이 `Info.plist` 에 `NSLocalNetworkUsageDescription` 을 넣는다
 - relay 는 SDK 0.9.0 부터, Unity WebGL 은 0.10.0 부터
@@ -412,7 +412,7 @@ npx control-cli crawl --max 30 --minutes 5 --exclude '/설정|settings/i' --excl
 `control-cli mcp` 는 stdio MCP 서버다 — 따로 띄워 두는 프로그램이 아니라 AI 앱이 이 명령을 실행해 붙는다.
 
 ```bash
-npm i -g github:maxihan1/control_cli#v0.9.0      # control-cli 를 PATH 에
+npm i -g github:maxihan1/control_cli#v0.30.0     # control-cli 를 PATH 에
 claude mcp add control-cli -- control-cli mcp     # Claude Code
 ```
 
@@ -427,7 +427,7 @@ Desktop 은 셸의 PATH 를 안 볼 수 있다 — `control-cli` · `node` 를 �
 | 도구 | 하는 일 |
 |---|---|
 | `hold` · `open` · `close` · `release` | 세션 — CLI 의 같은 명령. `open` 의 `via` 는 `farm`(기본 · `hold` 먼저) · `usb` · `pc` · `ios`, `relay`(주소 · 빈 글자면 이 컴퓨터 relay) · `game` 을 주면 relay 에 걸어 온 게임 |
-| `ping` · `tree` · `find` · `click` · `drag` · `type` · `get` · `tap` · `key` · `touch-down` · `touch-move` · `touch-up` · `swipe` · `long-press` · `mouse-move` · `scroll` · `key-down` · `key-up` · `tilt` · `pointer` · `input-reset` · `screenshot` · `errors` · `layout` · `call` · `set` · `static-call` · `static-get` · `static-set` · `pref-get` · `pref-set` · `pref-delete` · `pref-clear` · `timescale-get` · `timescale-set` · `scenes` · `scene-load` · `scene-unload` · `find-all` · `find-at` · `components` · `members` · `text-set` · `logs` · `events` · `sdk-log` · `texts` · `watch` · `changes` · `search` | `protocol/commands.json` 의 명령 그대로 — 인자는 그 칸, 답은 SDK 답 JSON(`ok` 뺌). `screenshot` 은 그림으로 준다(`format: png` 면 PNG). `scene-load` 는 열기 시작만 하니 `scenes` 로 다 열렸는지 본다. 부모는 `find` 에 `<경로>/..` |
+| `ping` · `tree` · `find` · `click` · `drag` · `type` · `get` · `tap` · `key` · `touch-down` · `touch-move` · `touch-up` · `swipe` · `long-press` · `mouse-move` · `scroll` · `key-down` · `key-up` · `tilt` · `pointer` · `input-reset` · `pad` · `screenshot` · `errors` · `layout` · `call` · `set` · `static-call` · `static-get` · `static-set` · `pref-get` · `pref-set` · `pref-delete` · `pref-clear` · `timescale-get` · `timescale-set` · `scenes` · `scene-load` · `scene-unload` · `find-all` · `find-at` · `components` · `members` · `text-set` · `logs` · `events` · `sdk-log` · `texts` · `watch` · `changes` · `search` | `protocol/commands.json` 의 명령 그대로 — 인자는 그 칸, 답은 SDK 답 JSON(`ok` 뺌). `screenshot` 은 그림으로 준다(`format: png` 면 PNG). `scene-load` 는 열기 시작만 하니 `scenes` 로 다 열렸는지 본다. 부모는 `find` 에 `<경로>/..` |
 
 - 명령을 `protocol/commands.json` 에 더하면 도구도 따라 는다(`src/mcp.test.ts` 가 잡는다)
 - 세션 파일은 `~/.control-cli/` — Claude Desktop 은 MCP 서버를 쓸 수 없는 `/` 에서 띄운다. 셸 CLI 의 `./.control-cli/` 와 따로다. `-s <세션>` · `--port` · `--url` · `--token` 은 `control-cli … mcp` 로 띄울 때 준다
@@ -490,7 +490,7 @@ CONTROL_CLI_GAME=tcp://127.0.0.1:13100 PYTHONPATH=drivers/python python3 test_re
 | Python 3.8+ | `drivers/python/control_cli.py` | `Game('tcp://127.0.0.1:13100').click('LoginButton', count=2)` — 고를 칸은 키워드 |
 | C# (.NET 8+) | `drivers/csharp/ControlCli.cs` | `new Game("tcp://127.0.0.1:13100").Click("LoginButton", count: 2)` — 고를 칸은 이름 있는 인자 |
 | Java 17+ | `drivers/java/controlcli/ControlCli.java` | `new ControlCli("tcp://127.0.0.1:13100").click("LoginButton", Map.of("count", 2))` — 고를 칸은 `Map`(모르는 이름은 거절) |
-| Robot Framework | `drivers/robot/standard.robot`(예) | `Library  control_cli.Game  tcp://127.0.0.1:13100` → `Click  LoginButton  count=${2}` — Python 드라이버를 그대로 라이브러리로 |
+| Robot Framework | `drivers/robot/standard.robot`(예) | `Library  control_cli.Game  tcp://127.0.0.1:13100` → `Click  LoginButton  count=2` — Python 드라이버를 그대로 라이브러리로. 숫자 · 참거짓 인자는 글자로 적어도 드라이버가 제 타입으로 보낸다 |
 
 - 주소 — `tcp://<호스트>:<포트>`(PC 게임 · `adb forward tcp:13100 tcp:13100` 뒤 USB 폰) 또는 relay 의 `http(s)://<relay>/games/<key>`(key 는 `relay status` 에, `@` 는 `%40`). relay 토큰은 `CONTROL_CLI_RELAY_TOKEN`
 - 명령 이름은 그 언어 꼴 — `find-all` → `find_all` · `FindAll` · `findAll`. 기다리기는 그 언어 되풀이로 쓴다(`find` 를 0.3초마다 — 드라이버에 기다리기 도우미는 아직 없다)
@@ -507,7 +507,7 @@ robot --pythonpath drivers/python --variable GAME:tcp://127.0.0.1:13100 drivers/
 
 ## SDK 명령 (통신 꼴 정본)
 
-명령은 JSON 객체 한 줄, 답도 JSON 객체 한 줄이다. 디바이스 팜 게임 명령 주소는 본문을 그대로 한 줄로 넘기고 답을 `{"value": …}` 로 싼다(Devicefarm ADR-048).
+명령은 JSON 객체 한 줄, 답도 JSON 객체 한 줄이다. `{` 로 시작하지 않는 줄이 오면 SDK 는 답하지 않고 연결을 끊는다(Unity SDK 0.22.0 · Godot SDK 0.9.0). 이 기기 브라우저에서 연 사이트가 게임 포트로 보낸 HTTP 요청의 본문이 명령으로 읽히지 않게 한다. 디바이스 팜 게임 명령 주소는 본문을 그대로 한 줄로 넘기고 답을 `{"value": …}` 로 싼다(Devicefarm ADR-048).
 실패는 `{"ok":false,"error":"…"}`. 명령은 게임 프레임에서 받은 차례대로 돈다. 10초 안에 게임이 못 받으면 실패로 답하고 그 명령은 버린다.
 
 **relay 통신 꼴**(SDK 0.9.0 · WebGL 은 0.10.0 — 같은 꼴) — 게임이 `ws(s)://<relay>/game` 에 WebSocket 을 걸고 첫 글로 `hello <ping 답 JSON 에 platform · model · device · deviceId 를 더한 것>` 을 보낸다. 그 뒤 relay → 게임 `<번호> <명령 JSON>`, 게임 → relay `<번호> <답 JSON>` — 번호로 늦은 답이 다음 명령의 답이 되는 일을 막는다. CLI → relay 는 `GET /games`(붙은 게임 `{value:[{key, app, version, platform, model, device, engine?, engineVersion?, sdkVersion?, since, lastSeen}]}`) · `POST /games/<key>/command`(본문은 명령, 답은 `{value: 게임 답}` — 디바이스 팜 게임 명령 주소와 같은 꼴. 403 권한 · 404 그 게임 없음 · 504 게임이 15초 안에 답 없음 · 502 명령 중 끊김). relay 는 15초마다 ping 해 답 없는 게임을 뺀다.

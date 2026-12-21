@@ -47,12 +47,25 @@ test('frame 을 조각내어 넣어도 reader 가 글 하나로 모은다 — �
 });
 
 test('토큰 없는 relay 는 이 컴퓨터 요청만, 토큰 relay 는 늘 토큰을 본다(터널은 127.0.0.1 로 넘긴다)', () => {
-  assert.equal(allowed('127.0.0.1', undefined, undefined), undefined);
-  assert.equal(allowed('::ffff:127.0.0.1', undefined, undefined), undefined);
-  assert.match(allowed('192.168.0.7', undefined, undefined)!, /그 컴퓨터 안에서만/);
-  assert.match(allowed('127.0.0.1', undefined, 's3cret')!, /토큰이 맞지 않습니다/);
-  assert.match(allowed('127.0.0.1', 'Bearer nope', 's3cret')!, /토큰이 맞지 않습니다/);
-  assert.equal(allowed('203.0.113.9', 'Bearer s3cret', 's3cret'), undefined);
+  const local = { host: '127.0.0.1:13101' };
+  assert.equal(allowed('127.0.0.1', local, undefined), undefined);
+  assert.equal(allowed('::ffff:127.0.0.1', { host: 'localhost:13101' }, undefined), undefined);
+  assert.equal(allowed('::1', { host: '[::1]:13101' }, undefined), undefined);
+  assert.match(allowed('192.168.0.7', local, undefined)!, /그 컴퓨터 안에서만/);
+  assert.match(allowed('127.0.0.1', local, 's3cret')!, /토큰이 맞지 않습니다/);
+  assert.match(allowed('127.0.0.1', { ...local, authorization: 'Bearer nope' }, 's3cret')!, /토큰이 맞지 않습니다/);
+  assert.equal(allowed('203.0.113.9', { authorization: 'Bearer s3cret' }, 's3cret'), undefined);
+});
+
+test('토큰 없는 relay 는 브라우저에서 연 다른 사이트의 요청을 받지 않는다. Origin 이 붙었거나 Host 가 이 컴퓨터 주소가 아니면 거절한다', async () => {
+  // DNS rebinding — 사이트 이름이 127.0.0.1 로 풀려 요청은 이 컴퓨터에서 오지만 Host 는 그 사이트 이름이다
+  assert.match(allowed('127.0.0.1', { host: 'evil.example:13101' }, undefined)!, /그 컴퓨터 안에서만/);
+  // 다른 사이트가 보낸 fetch · form 에는 브라우저가 Origin 을 붙인다. CLI · 드라이버는 붙이지 않는다
+  assert.match(allowed('127.0.0.1', { host: '127.0.0.1:13101', origin: 'https://evil.example' }, undefined)!, /그 컴퓨터 안에서만/);
+  // 토큰 relay 는 터널 뒤에서 Host 가 밖 이름이어도 토큰만 본다
+  assert.equal(allowed('127.0.0.1', { host: 'relay.example', authorization: 'Bearer s3cret' }, 's3cret'), undefined);
+  assert.equal((await fetch(`${url}/games`, { headers: { Origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await post('nope', { cmd: 'ping' })).status, 404);
 });
 
 test('붙은 게임이 목록에 나오고 명령이 번호를 달고 가서 답이 돌아온다 · 끊기면 목록에서 빠진다', async () => {
@@ -101,6 +114,23 @@ test('토큰 relay 는 토큰 없는 명령을 403, 없는 게임은 404, 명령
   } finally {
     locked.close();
   }
+});
+
+test('형태가 틀린 hello 는 그 연결만 끊는다. relay 는 죽지 않고 목록에도 넣지 않는다', async () => {
+  const upgrade = Buffer.from('GET /game HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+  const before = (await games()).map((g) => g.key);
+  for (const hello of ['hello null', 'hello 7', 'hello []', 'hello {"app":5,"deviceId":"bad-dev1"}', 'hello {"app":"bad","deviceId":123}', 'hello {"app":"bad","deviceId":"bad-dev2","port":"x"}']) {
+    const raw = tcp(port, '127.0.0.1');
+    raw.on('error', () => {});
+    let closed = false;
+    // 읽지 않는 소켓은 상대가 끊어도 close 가 오지 않는다.
+    raw.resume().once('close', () => (closed = true));
+    raw.write(Buffer.concat([upgrade, frame(1, Buffer.from(hello))]));
+    await until(async () => closed || (await games()).some((g) => !before.includes(g.key)));
+    assert.ok(closed, `${hello} 연결을 끊지 않았다`);
+    raw.destroy();
+  }
+  assert.deepEqual((await games()).map((g) => g.key), before);
 });
 
 test('같은 게임이 다시 붙으면 새 연결로 바꾸고(포트가 다른 클라이언트는 따로), ping 에 답하지 않는 연결은 뺀다', async () => {

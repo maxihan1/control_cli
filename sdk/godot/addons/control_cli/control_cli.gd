@@ -3,7 +3,7 @@ extends Node
 
 const PORT := 13100
 # sdk/godot/addons/control_cli/plugin.cfg 의 version 과 같다(src/protocol.test.ts 가 본다).
-const SDK_VERSION := "0.8.0"
+const SDK_VERSION := "0.9.0"
 # protocol/commands.json 의 명령 이름과 같은 차례(src/protocol.test.ts 가 본다) — 명령 뒤는 기능(rect · nested · keys).
 const CAPS := [
 	"ping", "tree", "find", "click", "drag", "type", "get", "tap", "key", "screenshot", "errors", "layout",
@@ -100,6 +100,12 @@ func _poll_tcp() -> void:
 		while nl >= 0:
 			var line := buf.slice(0, nl).get_string_from_utf8()
 			buf = buf.slice(nl + 1)
+			# 명령은 늘 { 로 시작하는 JSON 한 줄이다. 이 기기 브라우저에서 연 사이트가 이 포트로 HTTP 요청을 보내면
+			# 요청 줄 · 머리 줄 뒤에 본문 줄이 명령으로 읽힌다. 다른 글자로 시작하는 줄이 오면 답하지 않고 끊는다.
+			if not line.strip_edges().begins_with("{"):
+				peer.disconnect_from_host()
+				buf = PackedByteArray()
+				break
 			_queue.append({"line": line, "answer": func(text: String): peer.put_data((text + "\n").to_utf8_buffer())})
 			nl = buf.find(10)
 		p[1] = buf

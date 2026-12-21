@@ -22,6 +22,12 @@ test('게임 어셈블리에만 참조를 한 번 더한다', () => {
   const bare: { references?: string[] } = {};
   assert.equal(addInputReference(bare), true);
   assert.deepEqual(bare.references, [INPUT_ASSEMBLY]);
+  // 프로젝트 안에 폴더째 넣은 SDK 자신의 어셈블리 — 더하면 ControlCli.Input ↔ ControlCli.Runtime 순환 참조로 컴파일이 멈춘다
+  for (const name of ['ControlCli.Runtime', 'ControlCli.Input', 'ControlCli.Id']) {
+    const sdk = { name, references: ['UnityEngine.UI'] };
+    assert.equal(addInputReference(sdk), false, name);
+    assert.deepEqual(sdk.references, ['UnityEngine.UI'], name);
+  }
 });
 
 test('namespace 안의 using UnityEngine 만 가짜 터치를 가린다고 본다', () => {
