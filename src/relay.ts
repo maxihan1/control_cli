@@ -37,6 +37,8 @@ interface Conn {
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+// hello 에서 글자여야 하는 필드. SDK 는 이 이름들을 글자로, port 만 숫자로 보낸다.
+const HELLO_TEXT = ['app', 'version', 'platform', 'model', 'device', 'deviceId', 'engine', 'engineVersion', 'sdkVersion'];
 
 /** 서버 → 게임 frame — 서버는 가리지 않는다(RFC 6455 5.1) */
 export function frame(op: number, payload: Buffer): Buffer {
@@ -187,6 +189,10 @@ export function relay(o: { token?: string } = {}): Server {
         try {
           if (!text.startsWith('hello ')) throw new Error('hello 아님');
           h = JSON.parse(text.slice(6)) as typeof h;
+          // 게임 쪽 연결은 토큰 없이 받는다. 객체가 아니거나 글자 자리에 다른 타입이 오면 아래에서 예외가 나 relay 가 통째로 죽는다.
+          const o = h as Record<string, unknown> | null;
+          if (o === null || typeof o !== 'object' || Array.isArray(o) || HELLO_TEXT.some((k) => o[k] !== undefined && typeof o[k] !== 'string') || (o.port !== undefined && !Number.isInteger(o.port)))
+            throw new Error('hello 형태가 틀림');
         } catch {
           return void socket.destroy();
         }

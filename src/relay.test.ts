@@ -103,6 +103,23 @@ test('토큰 relay 는 토큰 없는 명령을 403, 없는 게임은 404, 명령
   }
 });
 
+test('형태가 틀린 hello 는 그 연결만 끊는다. relay 는 죽지 않고 목록에도 넣지 않는다', async () => {
+  const upgrade = Buffer.from('GET /game HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+  const before = (await games()).map((g) => g.key);
+  for (const hello of ['hello null', 'hello 7', 'hello []', 'hello {"app":5,"deviceId":"bad-dev1"}', 'hello {"app":"bad","deviceId":123}', 'hello {"app":"bad","deviceId":"bad-dev2","port":"x"}']) {
+    const raw = tcp(port, '127.0.0.1');
+    raw.on('error', () => {});
+    let closed = false;
+    // 읽지 않는 소켓은 상대가 끊어도 close 가 오지 않는다.
+    raw.resume().once('close', () => (closed = true));
+    raw.write(Buffer.concat([upgrade, frame(1, Buffer.from(hello))]));
+    await until(async () => closed || (await games()).some((g) => !before.includes(g.key)));
+    assert.ok(closed, `${hello} 연결을 끊지 않았다`);
+    raw.destroy();
+  }
+  assert.deepEqual((await games()).map((g) => g.key), before);
+});
+
 test('같은 게임이 다시 붙으면 새 연결로 바꾸고(포트가 다른 클라이언트는 따로), ping 에 답하지 않는 연결은 뺀다', async () => {
   const a = await fakeRelayGame(standardScreen(), url, { deviceId: 'again-01' });
   await until(async () => (await games()).some((g) => g.key === 'com.fake.game@again-01'));
