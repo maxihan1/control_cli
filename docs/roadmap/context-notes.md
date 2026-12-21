@@ -448,3 +448,12 @@
 - 고치지 않은 것(체크리스트 "남은 일"). `hold` 두 번은 거절하면 끝난 기록을 남긴 채 다시 잡는 흐름이 깨질 수 있어 test_platform 쪽을 보고 정한다. `inspect` 재설치는 팜이 깔지 않고 붙을 방법이 없어 안내부터 정해야 한다. 덮인 월드 오브젝트 `click` 은 "누르기 전 입력이 닿나"(console context-notes)에서 정한 동작이라 옵션 추가는 kit 과 같이 정한다. relay frame 상한은 스크린샷 답 크기를 재고 정한다
 - 요청이 오면 하기로 한 것(MCP `hold` 의 PC · Godot `tree.visible` · Godot static `search` · Godot 패드 자리 · crawl 의 새 장면)은 그대로 뒀다
 - 암호화 정수 타입. 실제 빌드는 없어서 코드로만 봤다. `get` 은 `ToString()` 을 값으로 돌려주는 타입이면 글자로 읽히고, `search` 는 struct 안 필드만 훑어 못 찾을 것이다. 고치는 방법은 체크리스트 그 항목에 적었다. plan.md 6절이 "기능을 더하지 않는다"로 정한 것이라 이번에는 고치지 않았다
+
+## 2026-12-21 — 전체 리뷰 확인
+
+- 고치기 전 SDK 를 실물로. main 의 godot run 48751147943 이 구운 macOS 앱(Godot 4.7.2 · SDK 0.8.0)을 이 맥에서 `open --pc --app … --port 13177` 로 띄웠다. `static-set TouchProbe.Note before-http` 뒤 게임 포트에 `POST / HTTP/1.1` 요청 글자(본문이 `static-set … from http`)를 그대로 썼더니 SDK 가 요청 줄 · 머리 줄마다 "명령은 JSON 한 줄이어야 합니다"로 답하고 연결을 둔 채 본문을 실행했다. `static-get` 이 "from http"였다. 같은 앱에 새 CLI 의 conform 은 HTTP 줄만 실패해 "통과 54 · 실패 1 · 미실행 12"다
+- 고친 SDK. Godot CI(run 50718545492 · 4.5.2 · 4.7.2 첫째 · 둘째 클라이언트) conform 이 모두 "통과 55 · 실패 0 · 미실행 12"이고 HTTP 줄이 통과한다
+- 이 맥. `npm test` 135개 중 통과 134 · 건너뜀 1(Windows 전용). C# 컴파일 검사 6000.0 · 입력 설정 넷(legacy · both · new · webgl) 통과. Robot 7.5.1 로 `\=` · `\#` 가 "Wait Until Keyword Succeeds" 를 거쳐도 원래 글자로 가는 것을 따로 돌려 봤다
+- CI. sdk-compile(2021.3 · 2022.3 · 6000.0 · meta) · cli(ubuntu · windows) · drivers · godot export 통과
+- relay 의 잘못된 hello 는 고치기 전 `dist/relay.js` 에 `hello null` · `hello {"deviceId":123}` 을 보내 uncaughtException 으로 죽는 것을 먼저 봤다. `hello 7` 은 key `?@` 로 목록에 들었다
+- 진척 페이지(https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK)는 이 세션의 artifact 도구에서 찾지 못해 고치지 못했다
