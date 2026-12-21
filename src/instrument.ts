@@ -18,15 +18,17 @@ export function addPackage(manifest: Manifest, ref: string): Manifest {
 }
 
 interface Asmdef {
+  name?: string;
   references?: string[];
   includePlatforms?: string[];
   noEngineReferences?: boolean;
 }
 
 // 에디터 전용 · 엔진을 안 쓰는 어셈블리는 터치를 읽을 일이 없어 건너뛴다. 이미 있으면 그대로. 바뀌었으면 true.
+// 프로젝트 안에 폴더째 넣은 SDK 자신의 어셈블리(ControlCli.*)도 건너뛴다. ControlCli.Input 이 ControlCli.Runtime 을 참조해 순환이 된다.
 export function addInputReference(asmdef: Asmdef): boolean {
   const editorOnly = asmdef.includePlatforms?.length === 1 && asmdef.includePlatforms[0] === 'Editor';
-  if (editorOnly || asmdef.noEngineReferences === true) return false;
+  if (editorOnly || asmdef.noEngineReferences === true || asmdef.name?.startsWith('ControlCli.')) return false;
   const refs = asmdef.references ?? [];
   if (refs.includes(INPUT_ASSEMBLY)) return false;
   asmdef.references = [...refs, INPUT_ASSEMBLY];
