@@ -258,6 +258,8 @@ const sameValue = (got: unknown, want: unknown) => {
   }
 };
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+// SDK 는 장면을 이름으로도 경로(Assets/Scenes/Shop.unity · res://shop.tscn)로도 열지만 scenes 답은 파일 이름만 준다.
+const sceneName = (name: string) => name.replace(/^.*[/\\]/, '').replace(/\.(unity|tscn|scn)$/i, '');
 
 export class Game {
   /** wait · wait-prop 의 기본 한도 — CLI 가 세션의 config --wait 로 덮는다 */
@@ -612,7 +614,8 @@ export class Game {
     const r = await this.call({ cmd: 'scene-load', name, ...(options.add ? { mode: 'add' } : {}) });
     // 게임이 답한 뒤 열린 수가 늘어야 이번 열기다 — 같은 장면을 다시 열면 이름만으로는 열기 전과 같다.
     const loads = r.loads as number;
-    await this.untilScenes((s) => s.loads > loads && s.loaded.includes(name) && (options.add === true || s.active === name), `${name} 이 열리지 않았습니다`, options.timeoutMs);
+    const scene = sceneName(name);
+    await this.untilScenes((s) => s.loads > loads && s.loaded.includes(scene) && (options.add === true || s.active === scene), `${name} 이 열리지 않았습니다`, options.timeoutMs);
   }
 
   /** 열린 장면 하나를 닫고 다 닫힐 때까지 기다린다 */
@@ -623,7 +626,7 @@ export class Game {
 
   /** 게임이 스스로 장면을 바꿀 때 — 지금 장면이 name 이 될 때까지 */
   async waitForScene(name: string, options: { timeoutMs?: number } = {}): Promise<void> {
-    await this.untilScenes((s) => s.active === name, `지금 장면이 ${name} 이 되지 않았습니다`, options.timeoutMs);
+    await this.untilScenes((s) => s.active === sceneName(name), `지금 장면이 ${name} 이 되지 않았습니다`, options.timeoutMs);
   }
 
   private async untilScenes(done: (s: Scenes) => boolean, want: string, timeoutMs = WAIT.sceneMs): Promise<void> {

@@ -642,7 +642,8 @@ export class FakeGame {
         }
         return { ok: true, active: this.scene, loaded: this.loaded.map((l) => l.name), loads: this.loads, unloads: this.unloads };
       case 'scene-load': {
-        const name = c.name as string;
+        // SDK 처럼 경로(Assets/Scenes/Second.unity · res://second.tscn)도 받는다. 열린 장면 이름은 파일 이름이다.
+        const name = (c.name as string).replace(/^.*\//, '').replace(/\.(unity|tscn|scn)$/, '');
         const make = this.sceneRoots[name];
         if (!make) return { ok: false, error: `장면 ${name} 은 빌드에 없습니다` };
         // SDK 처럼 바로 답하고 장면은 뒤에 열린다 — 답의 loads 는 열기 전 수.

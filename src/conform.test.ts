@@ -94,6 +94,16 @@ test('A 줄 — 장면이 늦게 열리면 loadScene 이 기다리고, 끝내 �
   await assert.rejects(game.loadScene('Nope'), /장면 Nope 은 빌드에 없습니다/);
 });
 
+test('장면을 경로로 열어도 다 열릴 때까지 기다린다. SDK 는 경로를 받지만 scenes 답은 이름만 준다', async () => {
+  const g = standardScreen();
+  const game = direct(g);
+  await game.loadScene('Assets/Scenes/Second.unity', { add: true, timeoutMs: 30 });
+  assert.deepEqual((await game.scenes()).loaded, ['Sample', 'Second']);
+  await game.loadScene('res://scenes/Second.tscn', { timeoutMs: 30 });
+  await game.waitForScene('Assets/Scenes/Second.unity', { timeoutMs: 30 });
+  assert.equal((await game.scenes()).active, 'Second');
+});
+
 test('B 줄 — 옛 SDK(caps 에 find-all 없음)에 선택자 · inactive 를 보내면 보내기 전에 거절한다', async () => {
   const g = standardScreen();
   g.caps = g.caps.filter((c) => c !== 'find-all');
