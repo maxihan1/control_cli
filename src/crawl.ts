@@ -43,7 +43,8 @@ const label = (e: Entry, all: Entry[]) => e.node.text ?? all.find((d) => d.path.
 function rule(x: string): (s: string) => boolean {
   const m = /^\/(.+)\/([a-z]*)$/.exec(x);
   if (m) {
-    const re = new RegExp(m[1], m[2]);
+    // g · y 는 test 가 앞에서 맞은 자리(lastIndex)부터 이어 찾아, 다음 글자에서 맞는 것을 놓친다.
+    const re = new RegExp(m[1], m[2].replace(/[gy]/g, ''));
     return (s) => re.test(s);
   }
   return (s) => s.includes(x);
