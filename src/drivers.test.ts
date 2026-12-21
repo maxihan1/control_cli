@@ -109,6 +109,24 @@ test('Robot — Python 드라이버를 라이브러리로 표준 화면 suite �
   }
 });
 
+test('Robot — 숫자 · 참거짓 인자를 글자로 적어도(count=2 · inactive=true) 드라이버가 수 · 참거짓으로 보낸다', { skip: !has('robot') && 'robot 없음' }, async () => {
+  const game = standardScreen();
+  const pc = await fakeTcp(game);
+  const dir = await mkdtemp(join(tmpdir(), 'control-cli-robot-'));
+  const file = join(dir, 'numbers.robot');
+  await writeFile(file, ['*** Settings ***', 'Library           control_cli.Game    %{CONTROL_CLI_GAME}', '', '*** Test Cases ***', '숫자 인자', '    Tap    10    20    count=2', '    Click    LoginButton    count=2    interval=0.05', '    Find    HiddenText    inactive=true', ''].join('\n'));
+  try {
+    const r = await exec('robot', ['--pythonpath', join(ROOT, 'drivers/python'), '--outputdir', dir, '--console', 'dotted', file], { CONTROL_CLI_GAME: `tcp://127.0.0.1:${pc.port}` });
+    assert.equal(r.code, 0, r.text);
+    const sent = (cmd: string) => game.commands.find((c) => c.cmd === cmd);
+    assert.deepEqual(sent('tap'), { cmd: 'tap', x: 10, y: 20, count: 2 });
+    assert.deepEqual(sent('click'), { cmd: 'click', target: 'LoginButton', count: 2, interval: 0.05 });
+    assert.deepEqual(sent('find'), { cmd: 'find', target: 'HiddenText', inactive: true });
+  } finally {
+    pc.server.close();
+  }
+});
+
 // 다리 없이 드라이버를 그대로 쓰는 꼴 — 고를 칸 · 실패 답 · 틀린 칸 이름
 test('Python 드라이버를 바로 — 고를 칸은 이름으로, 실패 답은 GameError', { skip: !has('python3') && 'python3 없음' }, async () => {
   const pc = await fakeTcp(standardScreen());
