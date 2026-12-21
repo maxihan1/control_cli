@@ -37,6 +37,7 @@ interface Conn {
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+const LOCAL_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i;
 // hello 에서 글자여야 하는 필드. SDK 는 이 이름들을 글자로, port 만 숫자로 보낸다.
 const HELLO_TEXT = ['app', 'version', 'platform', 'model', 'device', 'deviceId', 'engine', 'engineVersion', 'sdkVersion'];
 
@@ -98,13 +99,15 @@ export function reader(onText: (text: string) => void, onControl: (op: number, p
 }
 
 /** 명령 입구 권한 — 토큰 relay 는 늘 토큰, 토큰 없는 relay 는 이 컴퓨터에서 온 요청만. 막으면 까닭 */
-export function allowed(remote: string | undefined, auth: string | undefined, token: string | undefined): string | undefined {
+export function allowed(remote: string | undefined, h: { authorization?: string; host?: string; origin?: string }, token: string | undefined): string | undefined {
   if (token) {
     const want = Buffer.from(`Bearer ${token}`);
-    const got = Buffer.from(auth ?? '');
+    const got = Buffer.from(h.authorization ?? '');
     return got.length === want.length && timingSafeEqual(got, want) ? undefined : 'relay 토큰이 맞지 않습니다 — CONTROL_CLI_RELAY_TOKEN 이나 Keychain control-cli-relay 를 봅니다';
   }
-  return LOOPBACK.includes(remote ?? '') ? undefined : '이 relay 는 그 컴퓨터 안에서만 명령을 받습니다 — 밖에서 쓰려면 relay 를 --token 으로 띄웁니다';
+  // 보낸 쪽 주소만 보면 브라우저에서 연 다른 사이트도 이 컴퓨터에서 온 요청이다. 사이트의 요청은 Origin 이 붙고, DNS rebinding 은 Host 가 그 사이트 이름이다(인스펙터는 토큰으로 막는다).
+  const here = LOOPBACK.includes(remote ?? '') && h.origin === undefined && LOCAL_HOST.test(h.host ?? '');
+  return here ? undefined : '이 relay 는 그 컴퓨터 안에서만 명령을 받습니다 — 밖에서 쓰려면 relay 를 --token 으로 띄웁니다';
 }
 
 export function relay(o: { token?: string } = {}): Server {
@@ -143,7 +146,7 @@ export function relay(o: { token?: string } = {}): Server {
   const fail = (res: ServerResponse, status: number, message: string) => send(res, status, JSON.stringify({ value: { message } }));
 
   async function http(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const why = allowed(req.socket.remoteAddress, req.headers.authorization, o.token);
+    const why = allowed(req.socket.remoteAddress, req.headers, o.token);
     if (why) return fail(res, 403, why);
     const path = new URL(req.url ?? '/', 'http://relay').pathname;
     if (req.method === 'GET' && path === '/games') return send(res, 200, JSON.stringify({ value: [...games.values()].map((c) => c.info) }));
