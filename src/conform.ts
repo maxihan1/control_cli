@@ -22,7 +22,15 @@ interface Step {
 export interface ConformHooks {
   /** 앱을 잠깐 뒤로 보냈다 앞으로 — 팜 · USB 는 Appium backgroundApp. PC 는 SDK 가 runInBackground 를 켜 일시정지가 안 나고 iPhone 은 길이 없어 비운다 */
   background?: () => Promise<void>;
+  /** 게임 포트에 글자를 그대로 쓰고, 게임이 연결을 끊을 때까지 받은 글자를 돌려준다. TCP 로 바로 붙은 PC 세션만 준다 */
+  raw?: (text: string) => Promise<string>;
 }
+
+// hook 이 없을 때 미실행 줄에 적는 이유
+const NEEDS: Record<keyof ConformHooks, string> = {
+  background: '앱을 뒤로 보낼 길 없음: PC · iPhone · Appium 없는 USB',
+  raw: '게임 포트에 바로 쓸 길 없음: 이 컴퓨터 PC 세션만',
+};
 
 export interface ConformResult {
   ping: PingReply;
@@ -875,6 +883,20 @@ const stepsFor = (s: Sample): Step[] => [
       same('일시정지 알림', await types(), ['game.paused', 'game.resumed']);
     },
   },
+  {
+    cmds: ['static-set', 'static-get'],
+    needs: 'raw',
+    label: `HTTP 요청으로 온 줄은 명령으로 읽지 않고 끊는다. POST 본문의 static-set 뒤에도 ${s.probe}.Note 가 그대로`,
+    run: async (g, hooks) => {
+      // 브라우저에서 연 사이트가 fetch 로 이 포트에 보내는 요청과 같은 글자다. 본문 줄이 명령으로 읽히면 Note 가 바뀐다.
+      const note = `note ${Date.now()}`;
+      await g.setStatic(`${s.probe}.Note`, note);
+      const body = JSON.stringify({ cmd: 'static-set', prop: `${s.probe}.Note`, value: 'from http' });
+      const got = await hooks.raw!(`POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(body) + 1}\r\n\r\n${body}\n`);
+      same('HTTP 요청에 돌려준 글자', got, '');
+      same('Note', await g.getStatic(`${s.probe}.Note`), note);
+    },
+  },
   { cmds: ['errors'], label: 'errors 가 비었다', run: async (g) => same('오류', (await g.errors()).errors.map((e) => e.message), []) },
 ];
 
@@ -888,7 +910,7 @@ export async function conform(game: Game, hooks: ConformHooks = {}): Promise<Con
     const missing = step.cmds.filter((c) => game.caps && !game.caps.includes(c));
     const why = step.ui && !s.ui.includes(step.ui) ? `${s.engine} 표준 화면에 없음(${UI_NAME[step.ui]})`
       : !missing.length && step.pad && !(ping.pads ?? []).includes(step.pad) ? (ping.input === 'old' ? '옛 Input 빌드 — 가상 패드는 Input System 게임만' : `이 플랫폼에서는 ${step.pad} 패드를 만들 수 없음`)
-      : missing.length ? `이 SDK 의 caps 에 ${missing.join(' · ')} 없음` : step.needs && !hooks[step.needs] ? '앱을 뒤로 보낼 길 없음: PC · iPhone · Appium 없는 USB' : undefined;
+      : missing.length ? `이 SDK 의 caps 에 ${missing.join(' · ')} 없음` : step.needs && !hooks[step.needs] ? NEEDS[step.needs] : undefined;
     if (why) {
       r.skipped++;
       r.lines.push(`- ${step.label} (미실행 — ${why})`);

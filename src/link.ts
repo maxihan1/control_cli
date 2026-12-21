@@ -51,6 +51,23 @@ export function linkTo(address: string, env: NodeJS.ProcessEnv = process.env): L
   return relayLink(r[1], env.CONTROL_CLI_RELAY_TOKEN ? { Authorization: `Bearer ${env.CONTROL_CLI_RELAY_TOKEN}` } : {}, decodeURIComponent(r[2]));
 }
 
+/** 이 컴퓨터 게임 포트에 글자를 그대로 쓰고, 게임이 연결을 끊을 때까지 받은 글자를 돌려준다. conform 이 명령이 아닌 줄(브라우저의 HTTP 요청)을 보낼 때 쓴다 */
+export function rawTcp(port: number, text: string, waitMs = 3000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    let got = '';
+    socket.setEncoding('utf8');
+    socket.once('connect', () => socket.write(text));
+    socket.on('data', (chunk: string) => (got += chunk));
+    socket.on('error', (e) => reject(new Error(`게임 포트 ${port} 에 붙지 못했습니다 (${e.message})`)));
+    socket.on('close', () => resolve(got));
+    socket.setTimeout(waitMs, () => {
+      reject(new Error(`게임이 ${waitMs / 1000}초 안에 연결을 끊지 않았습니다 (받은 글자: ${JSON.stringify(got.slice(0, 200))})`));
+      socket.destroy();
+    });
+  });
+}
+
 // USB iPhone — usbmuxd 가 이어 준 소켓이 곧 폰의 포트다. 명령마다 새로 잇는다(adb forward 처럼 걸어 둘 것이 없다).
 export function iosLink(udid: string | undefined, port = GAME_PORT): Link {
   return async (command) => talk(await connectPhone(udid, port), command, port, true);

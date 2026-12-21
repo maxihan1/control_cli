@@ -16,7 +16,7 @@ import { Game, settled, WAIT, type At, type FindOptions, type PadType, type Ping
 import { inspect, INSPECT_PORT } from './inspect.js';
 import { instrument, instrumentGodot } from './instrument.js';
 import { launch, stop } from './launch.js';
-import { driverLink, farmLink, fetchError, GAME_PORT, iosLink, relayLink, tcpLink, usbLink, type Command, type Reply } from './link.js';
+import { driverLink, farmLink, fetchError, GAME_PORT, iosLink, rawTcp, relayLink, tcpLink, usbLink, type Command, type Reply } from './link.js';
 import { serve, VERSION } from './mcp.js';
 import { exportTest, FILES, LANGS, replay, steps, type Lang } from './recorder.js';
 import { relay, RELAY_PORT, type GameInfo } from './relay.js';
@@ -884,8 +884,12 @@ export async function run(argv: string[], o: Options): Promise<string> {
       // --driver 면 명령을 그 언어 드라이버의 다리가 보낸다 — 다리는 CONTROL_CLI_GAME 주소로 직접 붙는다.
       const driven = values.driver === undefined ? undefined : driverLink(values.driver, { ...process.env, ...env, CONTROL_CLI_GAME: driverAddress(s, portOf(s)) });
       const g = driven ? new Game(driven.link, s.caps) : game;
-      // 일시정지 줄은 Appium 세션이 있을 때(팜 · USB --app)만 앱을 뒤로 보낸다.
-      const r = await conform(g, { background: s.appium ? async () => void (await backgroundApp(appium, s.appium!, 2)) : undefined }).finally(() => driven?.close());
+      // 일시정지 줄은 Appium 세션이 있을 때(팜 · USB --app)만 앱을 뒤로 보낸다. HTTP 줄은 게임 포트에 바로 닿는 이 컴퓨터 PC 세션만 돈다.
+      const hooks = {
+        background: s.appium ? async () => void (await backgroundApp(appium, s.appium!, 2)) : undefined,
+        raw: s.via === 'pc' && !s.relay ? (text: string) => rawTcp(portOf(s), text) : undefined,
+      };
+      const r = await conform(g, hooks).finally(() => driven?.close());
       s.caps = g.caps;
       await save(file, s);
       const out = (driven ? `드라이버 — ${values.driver}\n` : '') + report(r);

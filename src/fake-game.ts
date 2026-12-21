@@ -929,6 +929,8 @@ export async function fakeTcp(game: FakeGame, port = 0): Promise<{ port: number;
     socket.on('data', (chunk: string) => {
       buf += chunk;
       for (let nl = buf.indexOf('\n'); nl >= 0; nl = buf.indexOf('\n')) {
+        // SDK 처럼 — 명령은 { 로 시작하는 JSON 한 줄이다. 다른 줄(브라우저의 HTTP 요청)이 오면 답 없이 끊는다.
+        if (!buf.trimStart().startsWith('{')) return void socket.destroy();
         socket.write(JSON.stringify(game.handle(JSON.parse(buf.slice(0, nl)) as Command)) + '\n');
         buf = buf.slice(nl + 1);
       }
