@@ -193,8 +193,8 @@ export function relay(o: { token?: string } = {}): Server {
           if (!text.startsWith('hello ')) throw new Error('hello 아님');
           h = JSON.parse(text.slice(6)) as typeof h;
           // 게임 쪽 연결은 토큰 없이 받는다. 객체가 아니거나 글자 자리에 다른 타입이 오면 아래에서 예외가 나 relay 가 통째로 죽는다.
-          const o = h as Record<string, unknown> | null;
-          if (o === null || typeof o !== 'object' || Array.isArray(o) || HELLO_TEXT.some((k) => o[k] !== undefined && typeof o[k] !== 'string') || (o.port !== undefined && !Number.isInteger(o.port)))
+          const sent = h as Record<string, unknown> | null;
+          if (sent === null || typeof sent !== 'object' || Array.isArray(sent) || HELLO_TEXT.some((k) => sent[k] !== undefined && typeof sent[k] !== 'string') || (sent.port !== undefined && !Number.isInteger(sent.port)))
             throw new Error('hello 형태가 틀림');
         } catch {
           return void socket.destroy();
