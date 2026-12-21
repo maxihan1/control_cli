@@ -74,12 +74,12 @@ function typed(s: { text?: string; secret?: string }, env: Record<string, string
 }
 
 // ── 언어마다 글자 ──
-const ts = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
+const ts = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')}'`;
 // JSON 글자는 Python · Java · C# 의 글자 꼴로도 맞다(U+2028 · U+2029 만 Java 가 못 읽어 \u 로).
 const dq = (s: string) => JSON.stringify(s).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const json = (v: unknown) => JSON.stringify(v ?? null);
-// Robot 칸 — 역슬래시 · 변수 꼴 · 이어진 빈칸 · 빈 글자를 감싼다.
-const rb = (s: string) => (s === '' ? '${EMPTY}' : s.replace(/\\/g, '\\\\').replace(/([$@&%])\{/g, '\\$1{').replace(/ {2,}/g, (m) => '${SPACE}'.repeat(m.length)).replace(/^ | $/g, '${SPACE}').replace(/\n/g, '\\n'));
+// Robot 칸 — 역슬래시 · 변수 꼴 · 이어진 빈칸 · 빈 글자를 감싼다. # 로 시작하면 주석, 이름=값 은 이름 붙은 인자로 읽혀서 # · = 도 감싼다.
+const rb = (s: string) => (s === '' ? '${EMPTY}' : s.replace(/\\/g, '\\\\').replace(/([$@&%])\{/g, '\\$1{').replace(/[#=]/g, '\\$&').replace(/ {2,}/g, (m) => '${SPACE}'.repeat(m.length)).replace(/^ | $/g, '${SPACE}').replace(/\n/g, '\\n').replace(/\r/g, '\\r'));
 const what = (s: Step) => ('check' in s ? (s.check === 'text' ? `${s.target} 글자에 ${JSON.stringify(s.contains)}` : `${s.target} 의 ${s.prop} = ${json(s.equals)}`) : '');
 
 function tsLine(s: Step): string {

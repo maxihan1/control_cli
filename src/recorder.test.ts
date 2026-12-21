@@ -59,6 +59,13 @@ test('exportTest — 언어마다 동작 · 확인 줄, 따옴표 · 줄바꿈 �
   assert.match(exportTest(tricky, 'ts'), /await game\.type\('It\\'s', 'a\\\\b"c\\n\$\{x\}  y'\);/);
   assert.match(exportTest(tricky, 'py'), /game\.type\("It's", "a\\\\b\\"c\\n\$\{x\}  y"\)/);
   assert.match(exportTest(tricky, 'robot'), /^ {4}Type {4}It's {4}a\\\\b"c\\n\\\$\{x\}\$\{SPACE\}\$\{SPACE\}y$/m);
+  // 줄 끝이 CRLF 인 화면 글자 — TS 글자 안에 CR 이 그대로 들어가면 문법 오류다
+  const crlf = exportTest([{ check: 'text', target: 'StatusText', contains: 'a\r\nb' }], 'ts');
+  assert.ok(crlf.includes("{ text: 'a\\r\\nb' }") && !crlf.includes('\r'), crlf);
+  // Robot — # 로 시작하는 값은 주석으로, 이름=값 형태는 이름 붙은 인자로 읽힌다
+  const robot = exportTest([{ check: 'text', target: 'StatusText', contains: '#1 Player' }, { do: 'type', target: 'IdInput', text: 'text=abc' }], 'robot');
+  assert.ok(robot.includes('글자에 들어 있다    StatusText    \\#1 Player\n'), robot);
+  assert.ok(robot.includes('    Type    IdInput    text\\=abc\n'), robot);
   assert.match(exportTest(SAMPLE, 'java'), /until\("WorldCube 의 Transform\.position = \[0,0,5\]"/);
   assert.match(exportTest(SAMPLE, 'cs'), /^game\.Click\("LoginButton"\);$/m);
   assert.throws(() => exportTest(SAMPLE, 'rb' as never), /언어는/);
