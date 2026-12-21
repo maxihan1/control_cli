@@ -220,15 +220,19 @@ namespace ControlCli
             return false;
         }
 
+        // watch 는 static 칸을 매 프레임 읽는다. 짧은 이름은 모든 어셈블리의 타입을 다 훑어야 찾으므로 한 번 찾은 타입은 들고 있는다.
+        private static readonly Dictionary<string, Type> Types = new Dictionary<string, Type>();
+
         // 전체 이름은 바로, 점 없는 짧은 이름은 하나뿐일 때만 — 겹치면 고르지 않는다(Tree.Find 와 같은 규칙).
         private static Type TypeNamed(string name, out string problem)
         {
             problem = null;
+            if (Types.TryGetValue(name, out var known)) return known;
             var assemblies = AppDomain.CurrentDomain.GetAssemblies();
             foreach (var a in assemblies)
             {
                 var t = a.GetType(name, false);
-                if (t != null) return t;
+                if (t != null) return Types[name] = t;
             }
             if (name.IndexOf('.') >= 0) return null;
             Type found = null;
@@ -242,7 +246,7 @@ namespace ControlCli
                     if (t != null && t.Name == name && count++ == 0) found = t;
             }
             if (count > 1) problem = name + " 타입이 " + count + "개라 고를 수 없습니다 — 전체 이름(네임스페이스.타입)을 씁니다";
-            return count == 1 ? found : null;
+            return count == 1 ? Types[name] = found : null;
         }
 
         // 게임 코드가 던진 예외는 감싸져 온다 — 게임 쪽 까닭을 그대로 보인다.
