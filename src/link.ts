@@ -59,7 +59,10 @@ export function rawTcp(port: number, text: string, waitMs = 3000): Promise<strin
     socket.setEncoding('utf8');
     socket.once('connect', () => socket.write(text));
     socket.on('data', (chunk: string) => (got += chunk));
-    socket.on('error', (e) => reject(new Error(`게임 포트 ${port} 에 붙지 못했습니다 (${e.message})`)));
+    // 게임이 읽지 않은 글자를 남긴 채 끊으면 닫힘 대신 reset 이 온다. 그것도 끊은 것이라 close 에서 답한다.
+    socket.on('error', (e: NodeJS.ErrnoException) => {
+      if (e.code !== 'ECONNRESET' && e.code !== 'EPIPE') reject(new Error(`게임 포트 ${port} 에 붙지 못했습니다 (${e.message})`));
+    });
     socket.on('close', () => resolve(got));
     socket.setTimeout(waitMs, () => {
       reject(new Error(`게임이 ${waitMs / 1000}초 안에 연결을 끊지 않았습니다 (받은 글자: ${JSON.stringify(got.slice(0, 200))})`));

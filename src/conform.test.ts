@@ -1,5 +1,6 @@
 // 가짜 표준 화면으로 conform 이 기대값을 맞히고, 다르면 실패로 세고, caps 에 없는 명령은 건너뛰는지 본다
 import assert from 'node:assert/strict';
+import { createServer, type AddressInfo } from 'node:net';
 import test from 'node:test';
 
 import { CONFORM, conform, report } from './conform.js';
@@ -28,6 +29,20 @@ test('표준 화면이면 67줄이 모두 통과한다. HTTP 줄은 게임 포�
     assert.match(report(r), /^conform — com\.fake\.game 1\.0 · fake 0 · SDK 0\.3\.0 · protocol 2/);
   } finally {
     pc.server.close();
+  }
+});
+
+test('rawTcp — 게임이 받은 글자를 읽지 않은 채 끊어 reset 이 와도 끊은 것으로 본다. 끊지 않으면 받은 글자와 함께 실패한다', async () => {
+  // 읽지 않은 글자가 남은 소켓을 닫으면 상대에게 닫힘 대신 reset 이 간다
+  const cut = createServer({ pauseOnConnect: true }, (socket) => setTimeout(() => socket.destroy(), 20));
+  const stay = createServer((socket) => socket.on('error', () => {}).write('{"ok":false}\n'));
+  await Promise.all([cut, stay].map((s) => new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))));
+  try {
+    assert.equal(await rawTcp((cut.address() as AddressInfo).port, 'POST / HTTP/1.1\r\n\r\n{"cmd":"ping"}\n'), '');
+    await assert.rejects(rawTcp((stay.address() as AddressInfo).port, 'POST / HTTP/1.1\r\n\r\n', 50), /게임이 0\.05초 안에 연결을 끊지 않았습니다 \(받은 글자: "\{\\"ok\\":false\}\\n"\)/);
+  } finally {
+    cut.close();
+    stay.close();
   }
 });
 
