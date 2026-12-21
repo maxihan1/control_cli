@@ -454,7 +454,8 @@
 - 고치기 전 SDK 를 실물로. main 의 godot run 48751147943 이 구운 macOS 앱(Godot 4.7.2 · SDK 0.8.0)을 이 맥에서 `open --pc --app … --port 13177` 로 띄웠다. `static-set TouchProbe.Note before-http` 뒤 게임 포트에 `POST / HTTP/1.1` 요청 글자(본문이 `static-set … from http`)를 그대로 썼더니 SDK 가 요청 줄 · 머리 줄마다 "명령은 JSON 한 줄이어야 합니다"로 답하고 연결을 둔 채 본문을 실행했다. `static-get` 이 "from http"였다. 같은 앱에 새 CLI 의 conform 은 HTTP 줄만 실패해 "통과 54 · 실패 1 · 미실행 12"다
 - 고친 SDK. Godot CI(run 50718545492 · 4.5.2 · 4.7.2 첫째 · 둘째 클라이언트) conform 이 모두 "통과 55 · 실패 0 · 미실행 12"이고 HTTP 줄이 통과한다
 - 고친 SDK 를 이 맥에서. godot run 50719669493(커밋 60aa24b)이 구운 macOS 앱(Godot 4.7.2 · SDK 0.9.0)에 같은 요청을 쓰면 답 없이 바로 끊고 Note 가 "before-http" 그대로다. conform 은 "통과 55 · 실패 0 · 미실행 12"다
+- Unity 도 이 맥에서 같은 방법으로. 고치기 전(sample run 48739504352 의 macOS 앱 · 6000.0.84f1 · 옛 Input · SDK 0.21.0)은 본문을 실행해 Note 가 "from http"가 됐고 conform 이 "통과 60 · 실패 1 · 미실행 6"이다. 고친 것(sample run 50718545517 · SDK 0.22.0)은 답 없이 끊고 Note 가 그대로이며 conform 이 "통과 61 · 실패 0 · 미실행 6"이다(미실행은 패드 다섯 · 일시정지). 짧은 이름 `TouchProbe.Note` 로 static 을 읽고 써서 `TypeNamed` 이 들고 있는 타입으로도 답한다
 - 이 맥. `npm test` 135개 중 통과 134 · 건너뜀 1(Windows 전용). C# 컴파일 검사 6000.0 · 입력 설정 넷(legacy · both · new · webgl) 통과. Robot 7.5.1 로 `\=` · `\#` 가 "Wait Until Keyword Succeeds" 를 거쳐도 원래 글자로 가는 것을 따로 돌려 봤다
-- CI. sdk-compile(2021.3 · 2022.3 · 6000.0 · meta) · cli(ubuntu · windows) · drivers · godot export 통과
+- CI. sdk-compile(2021.3 · 2022.3 · 6000.0 · meta) · cli(ubuntu · windows) · drivers · godot export 통과. sample run 50718545517 은 빌드 10개가 모두 통과했고 `conform-windows`(Unity 6000.0.84f1 · Input System · SDK 0.22.0) 첫째 · 둘째 클라이언트가 "통과 66 · 실패 0 · 미실행 1"이며 HTTP 줄이 통과한다
 - relay 의 잘못된 hello 는 고치기 전 `dist/relay.js` 에 `hello null` · `hello {"deviceId":123}` 을 보내 uncaughtException 으로 죽는 것을 먼저 봤다. `hello 7` 은 key `?@` 로 목록에 들었다
 - 진척 페이지(https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK)는 이 세션의 artifact 도구에서 찾지 못해 고치지 못했다

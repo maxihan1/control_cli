@@ -209,6 +209,7 @@
 - [x] Recorder 내보내기가 CR(TS) · `#` · `=`(Robot)을 감싼다
 - [x] Unity `Props.TypeNamed` 이 찾은 타입을 들고 있는다(짧은 이름 static `watch` 가 매 프레임 모든 어셈블리를 훑던 것)
 - [x] `control-cli --help` · `-h` · `--version`, 라이브러리 입구의 타입 export, README 설치 tag(판과 같은지 `cli.test` 가 본다) · 지원 표, 올라가 있던 `.pyc` 추적 해제
+- [x] `conform` 초록(CI · 이 맥). CI Windows 첫째 · 둘째 66/0/1 · Godot 4.5.2 · 4.7.2 첫째 · 둘째 55/0/12 · sample 빌드 10개(run 50718545517). 이 맥 macOS 앱은 Unity(CI 빌드 6000.0 · 옛 Input) 61/0/6 · Godot 4.7.2 55/0/12. 고치기 전 빌드는 HTTP 줄만 실패한다(Unity SDK 0.21.0 60/1/6 · Godot SDK 0.8.0 54/1/12)
 
 ## 남은 일
 번호 없는 머리라 다음 단계로 고르지 않는다.
