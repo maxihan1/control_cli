@@ -718,6 +718,19 @@ test('팜 · relay 에 닿지 못하면 fetch failed 대신 어느 주소에 못
   assert.equal(fetchError(other, '디바이스 팜 http://farm', 20_000), other);
 });
 
+test('hold --pc 는 환경값 PLATFORM_DEVICE_UDID 에 폰이 있어도 PC 를 잡는다', async () => {
+  const f = await fakeFarm(game);
+  const own = await mkdtemp(join(tmpdir(), 'control-cli-'));
+  const pc = (...argv: string[]) => run(argv, { env: { PLATFORM_APPIUM_URL: f.url, PLATFORM_DEVICE_UDID: 'R1' }, dir: own });
+  try {
+    assert.match(await pc('hold', '--pc'), /PC pc-pc1 잡음/);
+    assert.ok(f.seen.includes('POST /api/devices/acquire'));
+    await pc('release');
+  } finally {
+    f.server.close();
+  }
+});
+
 test('세션 이름 session 은 기본 세션의 PC 녹화 기록(held-session)을 자기 할당 기록으로 읽지 않는다', async () => {
   const f = await fakeFarm(game);
   const own = await mkdtemp(join(tmpdir(), 'control-cli-'));

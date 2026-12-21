@@ -321,7 +321,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
     if (sname === 'session') throw new Error('세션 이름 session 은 PC 녹화 기록(held-session)과 겹쳐 hold 에 못 씁니다 — 다른 이름을 씁니다');
     const minutes = Number(values.minutes ?? 30);
     if (![30, 60, 120].includes(minutes)) throw new Error('--minutes 는 30 · 60 · 120 중 하나입니다');
-    let serial = values.udid ?? env.PLATFORM_DEVICE_UDID;
+    // --pc 는 PC 를 고르라는 뜻이라 환경값의 폰 번호보다 먼저다. --udid 는 그대로 그 디바이스를 잡는다
+    let serial = values.udid ?? (values.pc ? undefined : env.PLATFORM_DEVICE_UDID);
     type Held = { held?: { serial?: string; until?: number; sessionId?: string } } | null;
     let v: Held;
     const label = holdLabel(env);
