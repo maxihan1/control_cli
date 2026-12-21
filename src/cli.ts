@@ -565,7 +565,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
     case 'click': {
       const a = target(args[0]);
       const f = flags('camera', 'count', 'interval');
-      const spot = values.at === undefined ? undefined : values.at.split(',').map((v) => Number(v.trim()));
+      const spot = values.at === undefined ? undefined : values.at.split(',').map((v) => toNum(v));
       if (spot && !(spot.length === 2 && spot.every((v) => Number.isFinite(v)))) throw new Error('--at 은 「x,y」 비율입니다 — 0.05,0.05 는 왼쪽 아래 가장자리');
       const o = spot ? { ...f.o, at: spot as [number, number] } : f.o;
       await game.click(a, o);
@@ -603,7 +603,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
       return `${ran(name === 'find' ? 'find' : 'findAll', quote(a), ...f.shown)}\n- 값: ${JSON.stringify(v)}`;
     }
     case 'find-at': {
-      const [x, y] = args.map(Number);
+      const [x, y] = args.map((a) => toNum(a));
       if (args.length !== 2 || !Number.isFinite(x) || !Number.isFinite(y)) throw new Error('find-at <x> <y> [--camera <주소>] 꼴이어야 합니다');
       // 좌표는 살펴볼 때만 — tap 처럼 Ran 줄 없이 맞은 것의 주소를 준다.
       const hit = await game.findAt(x, y, flags('camera').o);
@@ -713,7 +713,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
       return after(ran('key', quote(args[0]), ...f.shown));
     }
     case 'tap': {
-      const [x, y] = args.map(Number);
+      const [x, y] = args.map((a) => toNum(a));
       if (args.length !== 2 || !Number.isFinite(x) || !Number.isFinite(y)) throw new Error('tap <x> <y> 꼴이어야 합니다');
       await game.tap(x, y, flags('count', 'interval').o);
       return after(`- 좌표 (${x}, ${y}) 누름 — 케이스에는 주소로 씁니다`);
@@ -856,8 +856,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
     case 'timescale-get':
       return `${ran('timeScale')}\n${value(await game.timeScale())}`;
     case 'timescale-set': {
-      const scale = Number(args[0]);
-      if (args[0] === undefined || !Number.isFinite(scale)) throw new Error('timescale-set <배율> 꼴이어야 합니다 — 1 보통 · 0 멈춤 · 2 두 배');
+      const scale = toNum(args[0]);
+      if (!Number.isFinite(scale)) throw new Error('timescale-set <배율> 꼴이어야 합니다 — 1 보통 · 0 멈춤 · 2 두 배');
       await game.setTimeScale(scale);
       return ran('setTimeScale', String(scale));
     }

@@ -685,6 +685,22 @@ test('--help · -h 는 help 와 같고 --version · version 은 CLI 판을 찍�
   assert.match(HELP, /help · --version/);
 });
 
+test('빈 글자는 0 이 아니다. timescale-set · tap · find-at · click --at 이 형태를 알리며 거절하고 게임에 보내지 않는다', async () => {
+  const pc = await fakeTcp(game);
+  await cli('-s=blank', 'open', '--pc', '--port', String(pc.port));
+  const sent = game.commands.length;
+  try {
+    await assert.rejects(cli('-s=blank', 'timescale-set', ''), /timescale-set <배율> 꼴이어야/);
+    await assert.rejects(cli('-s=blank', 'tap', '', '5'), /tap <x> <y> 꼴이어야/);
+    await assert.rejects(cli('-s=blank', 'find-at', '5', ' '), /find-at <x> <y>/);
+    await assert.rejects(cli('-s=blank', 'click', 'LoginButton', '--at', '0.5,'), /--at 은/);
+    assert.equal(game.commands.length, sent);
+  } finally {
+    await cli('-s=blank', 'close');
+    pc.server.close();
+  }
+});
+
 test('relay 로 연 게임은 conform 이 일시정지 줄(Appium 없음) 말고 모두 통과하고, 다시 붙어도 같은 세션으로 간다', async () => {
   const r = relay();
   await new Promise<void>((ok) => r.listen(0, '127.0.0.1', ok));
