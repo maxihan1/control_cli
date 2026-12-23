@@ -3,10 +3,12 @@
 
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Actor.h"
+#include "HAL/PlatformOutputDevices.h"
 #include "Input.h"
 #include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/EngineVersion.h"
+#include "Misc/Paths.h"
 #include "Nodes.h"
 #include "Props.h"
 #include "Records.h"
@@ -210,6 +212,8 @@ namespace ControlCli
 		R->SetStringField(TEXT("engineVersion"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
 		R->SetStringField(TEXT("sdkVersion"), SdkVersion);
 		R->SetNumberField(TEXT("protocol"), 2);
+		// 게임이 죽으면 엔진이 이유를 여기 남긴다. CLI 가 이 컴퓨터의 게임이면 읽어 알려 준다
+		R->SetStringField(TEXT("log"), FPaths::ConvertRelativePathToFull(FPlatformOutputDevices::GetAbsoluteLogFilename()));
 		TArray<TSharedPtr<FJsonValue>> Names;
 		for (const FString& N : Caps()) Names.Add(MakeShared<FJsonValueString>(N));
 		R->SetArrayField(TEXT("caps"), Names);

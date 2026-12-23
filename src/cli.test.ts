@@ -450,6 +450,34 @@ test('알림 명령 — logs · events · texts · changes 는 번호 뒤만 JSO
   }
 });
 
+test('게임이 죽으면 엔진 로그에서 이유를 찾아 알린다. 로그가 macOS 앱의 Containers 폴더면 읽지 않고 자리를 알린다', async () => {
+  const g = new FakeGame([node('Hud')]);
+  g.engineLog = join(dir, 'Game.log');
+  // macOS 와 Windows 는 줄 앞에 붙는 것과 빈 줄 자리가 다르다
+  const mac = '[2026.12.23-08.14.50:588][103]LogMac: === Critical error: ===\nSIGSEGV: invalid attempt to access memory at address 0x0\n\n[2026.12.23-08.14.50:588][103]LogMac: \n0x07064a9c libGame.dylib!UBoss::Hit() [Boss.cpp:12]\n';
+  const at = '[2026.12.23-08.14.50:588][103]LogWindows: Error: ';
+  const win = ['=== Critical error: ===', '', 'Assertion failed: Boss != nullptr [File:D:\\\\Boss.cpp] [Line: 12] ', 'Boss is missing', '', '[Callstack] 0x00007ff6 Game.exe!UBoss::Hit()'].map((l) => `${at}${l}\r\n`).join('');
+  for (const [name, text, why] of [
+    ['mac', mac, /^게임이 죽었습니다 — SIGSEGV: invalid attempt to access memory at address 0x0 \(로그 .*Game\.log\)$/],
+    ['win', win, /^게임이 죽었습니다 — Assertion failed: Boss != nullptr \[File:D:\\\\Boss\.cpp\] \[Line: 12\] Boss is missing \(로그 /],
+  ] as const) {
+    await writeFile(g.engineLog, 'LogInit: hello\n');
+    const pc = await fakeTcp(g);
+    const died = (...argv: string[]) => cli(`-s=died-${name}`, ...argv);
+    await died('open', '--pc', '--port', String(pc.port));
+    await new Promise((ok) => pc.server.close(ok));
+    // 그냥 끈 게임은 죽었다고 하지 않는다
+    await assert.rejects(died('errors'), /게임 포트 \d+ 에 붙지 못했습니다/);
+    await writeFile(g.engineLog, `LogInit: hello\n${text}`);
+    await assert.rejects(died('errors'), (e: Error) => why.test(e.message) || assert.fail(e.message));
+  }
+  g.engineLog = '/Users/qa/Library/Containers/com.game/Data/Library/Logs/Game/Game.log';
+  const pc = await fakeTcp(g);
+  await cli('-s=died-box', 'open', '--pc', '--port', String(pc.port));
+  await new Promise((ok) => pc.server.close(ok));
+  await assert.rejects(cli('-s=died-box', 'errors'), /에 붙지 못했습니다 .* — 게임이 죽었으면 이유는 로그에 있습니다: \/Users\/qa\/Library\/Containers\/com\.game\/.*Game\.log$/);
+});
+
 test('게임 상태 명령 — Ran 줄이 kit 의 game.* 이름 · 인자 꼴로 찍힌다', async () => {
   const screen = standardScreen();
   screen.consoleCommands = { GiveGold: (n) => `gold ${n}\nsaved`, slomo: () => '' };

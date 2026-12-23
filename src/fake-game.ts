@@ -372,7 +372,7 @@ export class FakeGame {
     if (limit) return { ok: false, error: limit };
     switch (c.cmd) {
       case 'ping':
-        return { ok: true, app: 'com.fake.game', version: '1.0', engine: 'fake', engineVersion: '0', sdkVersion: '0.3.0', protocol: 2, input: this.input, pads: this.input === 'old' ? [] : this.pads, caps: this.caps };
+        return { ok: true, app: 'com.fake.game', version: '1.0', engine: 'fake', engineVersion: '0', sdkVersion: '0.3.0', protocol: 2, input: this.input, pads: this.input === 'old' ? [] : this.pads, caps: this.caps, ...(this.engineLog ? { log: this.engineLog } : {}) };
       case 'tree':
         return { ok: true, scene: this.scene, screen: SCREEN, tree: on(this.roots).map(strip) };
       case 'find':
