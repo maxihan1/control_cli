@@ -282,8 +282,10 @@ namespace ControlCli
 			if (n < 16) return { { Buttons[n] }, Pad };
 			return { { Sticks[n - 16][0], Sticks[n - 16][Power < 0 ? 2 : 1] }, Pad };
 		}
-		if (const FKey* K = Renamed.Find(FName(*Rest))) return { { *K }, Pad };
-		const FKey Same(*Rest);
+		// 있는 이름만 찾는다. 글자를 그대로 엔진 이름으로 만들면 1023자가 넘을 때 게임이 죽는다
+		const FName Known(*Rest, FNAME_Find);
+		if (const FKey* K = Renamed.Find(Known)) return { { *K }, Pad };
+		const FKey Same(Known);
 		return Same.IsValid() ? FPress{ { Same }, Pad } : FPress();
 	}
 

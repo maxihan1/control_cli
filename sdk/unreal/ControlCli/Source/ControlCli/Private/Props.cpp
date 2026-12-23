@@ -18,6 +18,7 @@
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/WorldSettings.h"
 #include "Misc/OutputDeviceNull.h"
+#include "Misc/PackageName.h"
 #include "Nodes.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonReader.h"
@@ -76,13 +77,25 @@ namespace ControlCli
 		return CastField<FNumericProperty>(P);
 	}
 
-	TSharedPtr<FJsonValue> ToJson(const FProperty* P, const void* At)
+	static const void* Nth(const FProperty* P, const void* At, int32 i)
 	{
+		return static_cast<const uint8*>(At) + i * P->GetElementSize();
+	}
+
+	TSharedPtr<FJsonValue> ToJson(const FProperty* P, const void* At, int32 Dim)
+	{
+		TArray<TSharedPtr<FJsonValue>> Many;
+		if (Dim > 1)
+		{
+			for (int32 i = 0; i < Dim; ++i) Many.Add(ToJson(P, Nth(P, At, i)));
+			return MakeShared<FJsonValueArray>(Many);
+		}
 		const auto Text = [](const FString& S) { return MakeShared<FJsonValueString>(S); };
 		if (const FBoolProperty* B = CastField<FBoolProperty>(P)) return MakeShared<FJsonValueBoolean>(B->GetPropertyValue(At));
 		if (const UEnum* E = EnumOf(P)) return Text(E->GetAuthoredNameStringByValue(NumberOf(P)->GetSignedIntPropertyValue(At)));
 		if (const FNumericProperty* N = NumberOf(P))
 		{
+			if (N->IsA<FUInt64Property>()) return MakeShared<FJsonValueNumber>(double(N->GetUnsignedIntPropertyValue(At)));
 			if (N->IsInteger()) return MakeShared<FJsonValueNumber>(double(N->GetSignedIntPropertyValue(At)));
 			const double V = N->IsA<FFloatProperty>() ? Short(float(N->GetFloatingPointPropertyValue(At))) : N->GetFloatingPointPropertyValue(At);
 			if (FMath::IsFinite(V)) return MakeShared<FJsonValueNumber>(V);
@@ -94,10 +107,12 @@ namespace ControlCli
 		if (const FObjectPropertyBase* O = CastField<FObjectPropertyBase>(P))
 		{
 			const UObject* V = O->GetObjectPropertyValue(At);
+			// 아직 불러오지 않은 에셋(TSoftObjectPtr)은 비어 보인다. 적혀 있는 경로를 준다
+			const FSoftObjectProperty* Soft = CastField<FSoftObjectProperty>(P);
+			if (!V && Soft && !Soft->GetPropertyValue(At).IsNull()) return Text(Soft->GetPropertyValue(At).ToString());
 			if (!IsValid(V)) return MakeShared<FJsonValueNull>();
 			return Text(V->IsA<AActor>() || V->IsA<UWidget>() ? NameOf(V) : V->GetPathName());
 		}
-		TArray<TSharedPtr<FJsonValue>> Many;
 		if (const FStructProperty* S = CastField<FStructProperty>(P); S && IsVector(S->Struct))
 		{
 			for (const FNumericProperty* N : Axes(S->Struct)) Many.Add(ToJson(N, N->ContainerPtrToValuePtr<void>(At)));
@@ -119,7 +134,7 @@ namespace ControlCli
 		{
 			FScriptMapHelper H(M, At);
 			FJson Out = MakeShared<FJsonObject>();
-			for (FScriptMapHelper::FIterator It(H); It; ++It) Out->SetField(ToJson(M->KeyProp, H.GetKeyPtr(It))->AsString(), ToJson(M->ValueProp, H.GetValuePtr(It)));
+			for (FScriptMapHelper::FIterator It(H); It; ++It) Out->SetField(KeyText(M, H.GetKeyPtr(It)), ToJson(M->ValueProp, H.GetValuePtr(It)));
 			return MakeShared<FJsonValueObject>(Out);
 		}
 		FString S;
@@ -127,66 +142,15 @@ namespace ControlCli
 		return Text(S);
 	}
 
+	// 사전의 키. 좌표나 구조체 키도 글자로 바꾼다([1,2])
+	FString KeyText(const FMapProperty* M, const void* Key)
+	{
+		return ToText(ToJson(M->KeyProp, Key));
+	}
+
 	static bool IsNumber(const FString& Text)
 	{
 		return Text.IsNumeric() || (!Text.IsEmpty() && FCString::Atod(*Text) != 0 && !FChar::IsAlpha(Text[Text.Len() - 1]));
-	}
-
-	// 글자를 그 칸의 타입으로 바꿔 넣는다. get 이 주는 형태를 그대로 받는다
-	static bool FromText(const FProperty* P, void* At, const FString& Text)
-	{
-		if (const FBoolProperty* B = CastField<FBoolProperty>(P))
-		{
-			const bool bTrue = Text.Equals(TEXT("true"), ESearchCase::IgnoreCase);
-			if (!bTrue && !Text.Equals(TEXT("false"), ESearchCase::IgnoreCase)) return false;
-			B->SetPropertyValue(At, bTrue);
-			return true;
-		}
-		if (const UEnum* E = EnumOf(P))
-		{
-			for (int32 i = 0; i < E->NumEnums(); ++i)
-			{
-				if (!E->GetAuthoredNameStringByIndex(i).Equals(Text, ESearchCase::IgnoreCase) && !E->GetNameStringByIndex(i).Equals(Text, ESearchCase::IgnoreCase)) continue;
-				NumberOf(P)->SetIntPropertyValue(At, E->GetValueByIndex(i));
-				return true;
-			}
-			return false;
-		}
-		if (const FNumericProperty* N = NumberOf(P))
-		{
-			if (!IsNumber(Text) || (N->IsInteger() && FCString::Atod(*Text) != FMath::TruncToDouble(FCString::Atod(*Text)))) return false;
-			if (N->IsInteger()) N->SetIntPropertyValue(At, FCString::Atoi64(*Text));
-			else N->SetFloatingPointPropertyValue(At, FCString::Atod(*Text));
-			return true;
-		}
-		if (const FStrProperty* S = CastField<FStrProperty>(P)) return S->SetPropertyValue(At, Text), true;
-		if (const FNameProperty* S = CastField<FNameProperty>(P)) return S->SetPropertyValue(At, FName(*Text)), true;
-		if (const FTextProperty* S = CastField<FTextProperty>(P)) return S->SetPropertyValue(At, FText::FromString(Text)), true;
-		if (const FStructProperty* S = CastField<FStructProperty>(P); S && IsVector(S->Struct) && Text.StartsWith(TEXT("[")))
-		{
-			TArray<TSharedPtr<FJsonValue>> Many;
-			const TArray<const FNumericProperty*> Into = Axes(S->Struct);
-			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Many) || Many.Num() != Into.Num()) return false;
-			for (int32 i = 0; i < Into.Num(); ++i)
-			{
-				double V;
-				if (!Many[i]->TryGetNumber(V)) return false;
-				void* To = Into[i]->ContainerPtrToValuePtr<void>(At);
-				if (Into[i]->IsInteger()) Into[i]->SetIntPropertyValue(To, int64(V));
-				else Into[i]->SetFloatingPointPropertyValue(To, V);
-			}
-			return true;
-		}
-		if (const FObjectPropertyBase* O = CastField<FObjectPropertyBase>(P))
-		{
-			if (Text.IsEmpty() || Text == TEXT("null")) return O->SetObjectPropertyValue(At, nullptr), true;
-			// 트리의 주소로 고른 것이거나 에셋 경로. ImportText 는 없는 경로를 조용히 null 로 넣어 쓰지 않는다
-			const FFound F = Find(Text, true);
-			UObject* V = F.Trail.Num() > 0 ? F.Trail.Last() : StaticLoadObject(O->PropertyClass, nullptr, *Text, nullptr, LOAD_NoWarn | LOAD_Quiet);
-			return V && V->IsA(O->PropertyClass) ? (O->SetObjectPropertyValue(At, V), true) : false;
-		}
-		FOutputDeviceNull Quiet;
-		return P->ImportText_Direct(*Text, At, nullptr, PPF_None, &Quiet) != nullptr;
 	}
 
 	static FString TypeOf(const FProperty* P)
@@ -204,8 +168,77 @@ namespace ControlCli
 		return P->GetCPPType();
 	}
 
-	static TOptional<int32> LengthOf(const FProperty* P, const void* At)
+	// 글자를 그 칸의 타입으로 바꿔 넣는다. get 이 주는 형태를 그대로 받는다. 못 넣으면 이유를 돌려준다
+	static FString FromText(const FProperty* P, void* At, const FString& Text)
 	{
+		const FString Bad = FString::Printf(TEXT("\"%s\"은 %s 가 아닙니다"), *Text, *TypeOf(P));
+		if (const FBoolProperty* B = CastField<FBoolProperty>(P))
+		{
+			const bool bTrue = Text.Equals(TEXT("true"), ESearchCase::IgnoreCase);
+			if (!bTrue && !Text.Equals(TEXT("false"), ESearchCase::IgnoreCase)) return Bad;
+			B->SetPropertyValue(At, bTrue);
+			return {};
+		}
+		if (const UEnum* E = EnumOf(P))
+		{
+			for (int32 i = 0; i < E->NumEnums(); ++i)
+			{
+				if (!E->GetAuthoredNameStringByIndex(i).Equals(Text, ESearchCase::IgnoreCase) && !E->GetNameStringByIndex(i).Equals(Text, ESearchCase::IgnoreCase)) continue;
+				NumberOf(P)->SetIntPropertyValue(At, E->GetValueByIndex(i));
+				return {};
+			}
+			return Bad;
+		}
+		if (const FNumericProperty* N = NumberOf(P))
+		{
+			if (!IsNumber(Text) || (N->IsInteger() && FCString::Atod(*Text) != FMath::TruncToDouble(FCString::Atod(*Text)))) return Bad;
+			if (N->IsInteger()) N->SetIntPropertyValue(At, FCString::Atoi64(*Text));
+			else N->SetFloatingPointPropertyValue(At, FCString::Atod(*Text));
+			return {};
+		}
+		if (const FStrProperty* S = CastField<FStrProperty>(P)) return S->SetPropertyValue(At, Text), FString();
+		if (const FNameProperty* S = CastField<FNameProperty>(P))
+		{
+			// 더 긴 이름을 만들면 엔진이 게임을 끝낸다
+			if (Text.Len() >= NAME_SIZE) return FString::Printf(TEXT("Name 은 %d자까지입니다(받은 것 %d자)"), NAME_SIZE - 1, Text.Len());
+			return S->SetPropertyValue(At, FName(*Text)), FString();
+		}
+		if (const FTextProperty* S = CastField<FTextProperty>(P)) return S->SetPropertyValue(At, FText::FromString(Text)), FString();
+		if (const FStructProperty* S = CastField<FStructProperty>(P); S && IsVector(S->Struct) && Text.StartsWith(TEXT("[")))
+		{
+			TArray<TSharedPtr<FJsonValue>> Many;
+			const TArray<const FNumericProperty*> Into = Axes(S->Struct);
+			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Many) || Many.Num() != Into.Num()) return Bad;
+			for (int32 i = 0; i < Into.Num(); ++i)
+			{
+				double V;
+				if (!Many[i]->TryGetNumber(V)) return Bad;
+				void* To = Into[i]->ContainerPtrToValuePtr<void>(At);
+				if (Into[i]->IsInteger()) Into[i]->SetIntPropertyValue(To, int64(V));
+				else Into[i]->SetFloatingPointPropertyValue(To, V);
+			}
+			return {};
+		}
+		if (const FObjectPropertyBase* O = CastField<FObjectPropertyBase>(P))
+		{
+			if (Text.IsEmpty() || Text == TEXT("null")) return O->SetObjectPropertyValue(At, nullptr), FString();
+			// 트리의 주소로 고른 것이거나 에셋 경로. ImportText 는 없는 경로를 조용히 null 로 넣어 쓰지 않는다
+			const FFound F = Find(Text, true);
+			UObject* V = nullptr;
+			if (F.Trail.Num() > 0) V = F.Trail.Last();
+			// 에셋 경로 형식이 아닌 것(//BP_Enemy)을 불러오라고 하면 엔진이 게임을 끝낸다
+			else if (Text.Len() < NAME_SIZE && FPackageName::IsValidObjectPath(Text)) V = StaticLoadObject(O->PropertyClass, nullptr, *Text, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			else return F.Problem;
+			if (!V || !V->IsA(O->PropertyClass)) return Bad;
+			return O->SetObjectPropertyValue(At, V), FString();
+		}
+		FOutputDeviceNull Quiet;
+		return P->ImportText_Direct(*Text, At, nullptr, PPF_None, &Quiet) ? FString() : Bad;
+	}
+
+	static TOptional<int32> LengthOf(const FProperty* P, const void* At, int32 Dim)
+	{
+		if (Dim > 1) return Dim;
 		if (const FArrayProperty* A = CastField<FArrayProperty>(P)) return FScriptArrayHelper(A, At).Num();
 		if (const FSetProperty* A = CastField<FSetProperty>(P)) return FScriptSetHelper(A, At).Num();
 		if (const FMapProperty* M = CastField<FMapProperty>(P)) return FScriptMapHelper(M, At).Num();
@@ -273,14 +306,21 @@ namespace ControlCli
 	{
 		const FProperty* Type = nullptr;
 		const void* At = nullptr;
+		// 고정 길이 배열(int32 Ammo[4])을 통째로 짚고 있으면 그 길이, 아니면 1
+		int32 Dim = 1;
 		// .Count
 		TOptional<int32> Count;
 		FString Problem;
 		TArray<TSharedPtr<void>> Copies;
+		// 지나온 마지막 객체와 그 칸, 그 칸 안의 구조체 칸들. 쓸 때 쓴다
+		UObject* Owner = nullptr;
+		const FProperty* Head = nullptr;
+		TArray<const FProperty*> Inner;
 
 		void Read(const FProperty* P, const void* Container)
 		{
 			Type = P;
+			Dim = P->ArrayDim;
 			if (!P->HasGetter())
 			{
 				At = P->ContainerPtrToValuePtr<void>(Container);
@@ -288,6 +328,8 @@ namespace ControlCli
 			}
 			void* Copy = P->AllocateAndInitializeValue();
 			P->GetValue_InContainer(Container, Copy);
+			// Getter 는 참거짓을 첫 바이트에 적는다. 비트로 저장하는 칸(bIsEnabled)이면 제 비트로 옮긴다
+			if (const FBoolProperty* B = CastField<FBoolProperty>(P)) B->SetPropertyValue(Copy, *static_cast<const bool*>(Copy));
 			Copies.Add(TSharedPtr<void>(Copy, [P](void* X) { P->DestroyAndFreeValue(X); }));
 			At = Copy;
 		}
@@ -302,7 +344,7 @@ namespace ControlCli
 				TArray<FString> Keys;
 				for (FScriptMapHelper::FIterator It(H); It; ++It)
 				{
-					const FString K = ToJson(M->KeyProp, H.GetKeyPtr(It))->AsString();
+					const FString K = KeyText(M, H.GetKeyPtr(It));
 					Keys.Add(K);
 					if (!K.Equals(Key, ESearchCase::CaseSensitive)) continue;
 					Type = M->ValueProp;
@@ -316,50 +358,54 @@ namespace ControlCli
 				return false;
 			}
 			const FArrayProperty* A = CastField<FArrayProperty>(Type);
-			if (!A || bKey)
+			if ((!A && Dim == 1) || bKey)
 			{
 				Problem = FString::Printf(TEXT("%s 은 %s 아니라 [%s] 을 읽을 수 없습니다"), *Shown, bKey ? TEXT("사전이") : TEXT("배열 · 사전이"), *Inside);
 				return false;
 			}
-			FScriptArrayHelper H(A, At);
-			const int32 i = FCString::Atoi(*Key) + (Key.StartsWith(TEXT("-")) ? H.Num() : 0);
-			if (!H.IsValidIndex(i))
+			const int32 Num = *LengthOf(Type, At, Dim);
+			const int32 i = FCString::Atoi(*Key) + (Key.StartsWith(TEXT("-")) ? Num : 0);
+			if (i < 0 || i >= Num)
 			{
-				Problem = FString::Printf(TEXT("%s 은 %d개라 [%s] 이 없습니다"), *Shown, H.Num(), *Inside);
+				Problem = FString::Printf(TEXT("%s 은 %d개라 [%s] 이 없습니다"), *Shown, Num, *Inside);
 				return false;
 			}
-			Type = A->Inner;
-			At = H.GetElementPtr(i);
+			At = A ? FScriptArrayHelper(A, At).GetElementPtr(i) : Nth(Type, At, i);
+			if (A) Type = A->Inner;
+			Dim = 1;
 			return true;
 		}
 
-		bool Go(const UObject* From, const TArray<FPart>& Parts)
+		bool Go(UObject* From, const TArray<FPart>& Parts)
 		{
 			const UStruct* In = From->GetClass();
-			const void* Container = From;
+			const void* Container = Owner = From;
 			FString Shown = NameOf(From);
 			for (int32 k = 0; k < Parts.Num(); ++k)
 			{
 				const FPart& P = Parts[k];
 				if (k > 0)
 				{
-					if (P.Name == TEXT("Count") && P.At.IsEmpty() && (Count = LengthOf(Type, At))) continue;
+					if (P.Name == TEXT("Count") && P.At.IsEmpty() && (Count = LengthOf(Type, At, Dim))) continue;
 					In = nullptr;
-					if (const FStructProperty* S = CastField<FStructProperty>(Type))
+					const FObjectPropertyBase* O = Dim == 1 ? CastField<FObjectPropertyBase>(Type) : nullptr;
+					if (const FStructProperty* S = CastField<FStructProperty>(Type); S && Dim == 1)
 					{
 						In = S->Struct;
 						Container = At;
 					}
-					else if (const FObjectPropertyBase* O = CastField<FObjectPropertyBase>(Type))
+					else if (O)
 					{
-						const UObject* V = O->GetObjectPropertyValue(At);
+						UObject* V = O->GetObjectPropertyValue(At);
 						if (!IsValid(V))
 						{
 							Problem = FString::Printf(TEXT("%s 이 비어 있어(null) %s 을 읽을 수 없습니다"), *Shown, *P.Name);
 							return false;
 						}
 						In = V->GetClass();
-						Container = V;
+						Container = Owner = V;
+						Head = nullptr;
+						Inner.Reset();
 					}
 				}
 				const FProperty* Field = In ? FieldOf(In, P.Name) : nullptr;
@@ -369,6 +415,8 @@ namespace ControlCli
 					return false;
 				}
 				Read(Field, Container);
+				if (Head) Inner.Add(Field);
+				else Head = Field;
 				Shown += (k == 0 ? TEXT(" 의 ") : TEXT(".")) + P.Name;
 				for (const FString& Inside : P.At)
 				{
@@ -405,13 +453,13 @@ namespace ControlCli
 	FJson GetProp(UObject* N, const FString& Path)
 	{
 		FString Rest = Path;
-		const UObject* On = PartOf(N, Rest);
+		UObject* On = PartOf(N, Rest);
 		TArray<FPart> Parts;
 		const FString Problem = Split(Rest, Parts);
 		if (!Problem.IsEmpty()) return Fail(Problem);
 		FWalk W;
 		if (!W.Go(On, Parts)) return Fail(W.Problem);
-		return Value(W.Count ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueNumber>(*W.Count)) : ToJson(W.Type, W.At));
+		return Value(W.Count ? TSharedPtr<FJsonValue>(MakeShared<FJsonValueNumber>(*W.Count)) : ToJson(W.Type, W.At, W.Dim));
 	}
 
 	// 값을 바로 써 넣은 뒤 화면에 비치게 한다
@@ -419,6 +467,7 @@ namespace ControlCli
 	{
 		if (USceneComponent* C = Cast<USceneComponent>(On)) C->UpdateComponentToWorld(EUpdateTransformFlags::None, ETeleportType::TeleportPhysics);
 		if (UActorComponent* C = Cast<UActorComponent>(On)) C->MarkRenderStateDirty();
+		if (AActor* A = Cast<AActor>(On)) A->UpdateComponentVisibility();
 		if (UWidget* W = Cast<UWidget>(On)) W->SynchronizeProperties();
 	}
 
@@ -432,35 +481,20 @@ namespace ControlCli
 		if (!Problem.IsEmpty()) return Fail(Problem);
 		FWalk W;
 		if (!W.Go(On, Parts)) return Fail(W.Problem);
-		if (W.Count) return Fail(FString::Printf(TEXT("%s 는 읽기만 합니다"), *Path));
+		if (W.Count || W.Dim > 1) return Fail(FString::Printf(TEXT("%s 는 읽기만 합니다"), *Path));
 		// 마지막 객체의 칸 하나(Head)를 고친다. 그 안의 구조체 칸(Location.Y)이면 구조체째 읽어 고친 뒤 다시 넣는다
-		const FProperty* Head = nullptr;
-		TArray<const FProperty*> Inner;
-		const UStruct* In = On->GetClass();
-		for (const FPart& P : Parts)
+		FString Bad;
+		W.Head->PerformOperationWithSetter(W.Owner, W.Head->ContainerPtrToValuePtr<void>(W.Owner), [&](void* Whole)
 		{
-			if (const FObjectPropertyBase* O = Head ? CastField<FObjectPropertyBase>(Inner.IsEmpty() ? Head : Inner.Last()) : nullptr)
-			{
-				const void* At = Head->ContainerPtrToValuePtr<void>(On);
-				for (const FProperty* I : Inner) At = I->ContainerPtrToValuePtr<void>(At);
-				On = O->GetObjectPropertyValue(At);
-				In = On->GetClass();
-				Head = nullptr;
-				Inner.Reset();
-			}
-			const FProperty* Field = FieldOf(In, P.Name);
-			if (Head) Inner.Add(Field);
-			else Head = Field;
-			if (const FStructProperty* S = CastField<FStructProperty>(Field)) In = S->Struct;
-		}
-		bool bGood = false;
-		Head->PerformOperationWithSetter(On, Head->ContainerPtrToValuePtr<void>(On), [&](void* At)
-		{
-			for (const FProperty* I : Inner) At = I->ContainerPtrToValuePtr<void>(At);
-			bGood = FromText(Inner.IsEmpty() ? Head : Inner.Last(), At, Text);
+			void* At = Whole;
+			for (const FProperty* I : W.Inner) At = I->ContainerPtrToValuePtr<void>(At);
+			Bad = FromText(W.Type, At, Text);
+			// Setter 도 참거짓을 첫 바이트에서 읽는다
+			const FBoolProperty* B = CastField<FBoolProperty>(W.Head);
+			if (B && B->HasSetter() && Bad.IsEmpty()) *static_cast<bool*>(Whole) = B->GetPropertyValue(Whole);
 		});
-		if (!bGood) return Fail(FString::Printf(TEXT("\"%s\"은 %s 가 아닙니다"), *Text, *TypeOf(W.Type)));
-		if (!Head->HasSetter()) Refresh(On);
+		if (!Bad.IsEmpty()) return Fail(Bad);
+		if (!W.Head->HasSetter()) Refresh(W.Owner);
 		return GetProp(N, Path);
 	}
 
@@ -487,10 +521,17 @@ namespace ControlCli
 		return !P->HasAnyPropertyFlags(CPF_ReturnParm) && (!P->HasAnyPropertyFlags(CPF_OutParm) || P->HasAnyPropertyFlags(CPF_ReferenceParm));
 	}
 
-	// 엔진의 static 함수가 어느 월드인지 받는 칸 — SDK 가 채운다
+	// 엔진의 static 함수가 어느 월드인지 받는 칸 — SDK 가 채운다. BP 함수 라이브러리의 함수에는 __WorldContext 가 숨어 있다
 	static bool IsWorldContext(const FProperty* P)
 	{
-		return P->IsA<FObjectPropertyBase>() && (P->GetFName() == TEXT("WorldContextObject") || P->GetFName() == TEXT("WorldContext"));
+		static const TSet<FName> Names = { TEXT("WorldContextObject"), TEXT("WorldContext"), TEXT("__WorldContext") };
+		return P->IsA<FObjectPropertyBase>() && Names.Contains(P->GetFName());
+	}
+
+	// 있는 이름만 찾는다. 글자를 그대로 엔진 이름으로 만들면 1023자가 넘을 때 게임이 죽는다
+	static UFunction* FunctionOf(const UObject* On, const FString& Name)
+	{
+		return On->FindFunction(FName(*Name, FNAME_Find));
 	}
 
 	static FJson Invoke(UObject* On, UFunction* F, const TArray<TSharedPtr<FJsonValue>>& Args)
@@ -511,8 +552,8 @@ namespace ControlCli
 		}
 		for (int32 i = 0; i < Args.Num(); ++i)
 		{
-			const FString Text = ToText(Args[i]);
-			if (!FromText(Inputs[i], Inputs[i]->ContainerPtrToValuePtr<void>(Memory.GetStructMemory()), Text)) return Fail(FString::Printf(TEXT("\"%s\"은 %s 가 아닙니다"), *Text, *TypeOf(Inputs[i])));
+			const FString Bad = FromText(Inputs[i], Inputs[i]->ContainerPtrToValuePtr<void>(Memory.GetStructMemory()), ToText(Args[i]));
+			if (!Bad.IsEmpty()) return Fail(Bad);
 		}
 		On->ProcessEvent(F, Memory.GetStructMemory());
 		// BP 함수는 나가는 칸이 여럿일 수 있다 — 하나면 그 값, 여럿이면 이름마다
@@ -527,7 +568,7 @@ namespace ControlCli
 	{
 		FString Name = Method;
 		UObject* On = PartOf(N, Name);
-		UFunction* F = On->FindFunction(*Name);
+		UFunction* F = FunctionOf(On, Name);
 		if (F) return Invoke(On, F, Args);
 		TArray<FString> Classes;
 		for (const UObject* P : PartsOf(N)) Classes.AddUnique(ClassNameOf(P->GetClass()));
@@ -568,8 +609,8 @@ namespace ControlCli
 		return nullptr;
 	}
 
-	// 타입.칸 → 볼 객체. Path 에는 칸만 남긴다
-	static UObject* OwnerOf(FString& Path, UClass*& Class, FString& Problem)
+	// 타입.칸 → 볼 객체. Path 에는 칸만 남긴다. bCall 이면 static 함수를 부를 것이라 클래스만 있으면 된다
+	static UObject* OwnerOf(FString& Path, UClass*& Class, FString& Problem, bool bCall = false)
 	{
 		// 전체 이름은 /Script/Game.Cheats.AddGold 처럼 점이 하나 더 있다
 		const int32 From = Path.StartsWith(TEXT("/")) ? Path.Find(TEXT(".")) + 1 : 0;
@@ -587,6 +628,12 @@ namespace ControlCli
 		Class = Held.Get();
 		if (!Class) return nullptr;
 		for (UObject* X : Singles()) if (X->IsA(Class)) return X;
+		// 게임이 그때그때 만드는 것이다. 기본 객체의 값은 지금 값이 아니고, 거기 쓰면 다음에 만들 것이 바뀐다
+		if (!bCall && (Class->IsChildOf<AActor>() || Class->IsChildOf<USubsystem>() || Class->IsChildOf<UGameInstance>()))
+		{
+			Problem = FString::Printf(TEXT("%s 은 지금 살아 있지 않거나 하나뿐인 것이 아닙니다 — 트리에 있으면 그 주소로 get · set 합니다"), *Type);
+			return nullptr;
+		}
 		return Class->GetDefaultObject();
 	}
 
@@ -610,9 +657,9 @@ namespace ControlCli
 	{
 		FString Name = Path, Problem;
 		UClass* Class = nullptr;
-		UObject* On = OwnerOf(Name, Class, Problem);
+		UObject* On = OwnerOf(Name, Class, Problem, true);
 		if (!On) return Fail(Problem);
-		UFunction* F = On->FindFunction(*Name);
+		UFunction* F = FunctionOf(On, Name);
 		if (!F) return Fail(FString::Printf(TEXT("%s 에 메서드 %s 이 없습니다 — UFUNCTION 이나 BP 함수만 부릅니다"), *ClassNameOf(Class), *Name));
 		if (!F->HasAnyFunctionFlags(FUNC_Static) && On->HasAnyFlags(RF_ClassDefaultObject)) return Fail(FString::Printf(TEXT("%s 는 static 이 아닙니다 — 오브젝트에 call 로 부릅니다"), *Path));
 		return Invoke(On, F, Args);
@@ -644,8 +691,8 @@ namespace ControlCli
 		W.Read(P, Container);
 		FJson E = MakeShared<FJsonObject>();
 		E->SetStringField(TEXT("name"), P->GetAuthoredName());
-		E->SetStringField(TEXT("type"), TypeOf(P));
-		if (const TOptional<int32> Length = LengthOf(P, W.At)) E->SetNumberField(TEXT("count"), *Length);
+		E->SetStringField(TEXT("type"), W.Dim > 1 ? FString::Printf(TEXT("Array<%s>"), *TypeOf(P)) : TypeOf(P));
+		if (const TOptional<int32> Length = LengthOf(P, W.At, W.Dim)) E->SetNumberField(TEXT("count"), *Length);
 		else E->SetField(TEXT("value"), ToJson(P, W.At));
 		return MakeShared<FJsonValueObject>(E);
 	}
@@ -706,7 +753,7 @@ namespace ControlCli
 		if (!W.Go(On, Parts)) return Fail(W.Problem);
 		FJson R = Ok();
 		TArray<TSharedPtr<FJsonValue>> Fields;
-		if (const FObjectPropertyBase* O = CastField<FObjectPropertyBase>(W.Type))
+		if (const FObjectPropertyBase* O = CastField<FObjectPropertyBase>(W.Type); O && W.Dim == 1)
 		{
 			const UObject* V = O->GetObjectPropertyValue(W.At);
 			return IsValid(V) ? DescribeObject(V, V->GetClass()) : Fail(FString::Printf(TEXT("%s 이 비어 있습니다(null)"), *Component));
@@ -717,16 +764,16 @@ namespace ControlCli
 			for (FScriptMapHelper::FIterator It(H); It; ++It)
 			{
 				FJson E = MakeShared<FJsonObject>();
-				E->SetStringField(TEXT("name"), ToJson(M->KeyProp, H.GetKeyPtr(It))->AsString());
+				E->SetStringField(TEXT("name"), KeyText(M, H.GetKeyPtr(It)));
 				E->SetStringField(TEXT("type"), TypeOf(M->ValueProp));
 				E->SetField(TEXT("value"), ToJson(M->ValueProp, H.GetValuePtr(It)));
 				Fields.Add(MakeShared<FJsonValueObject>(E));
 			}
 		}
-		else if (const TOptional<int32> Length = LengthOf(W.Type, W.At))
+		else if (const TOptional<int32> Length = LengthOf(W.Type, W.At, W.Dim))
 		{
 			R->SetNumberField(TEXT("count"), *Length);
-			R->SetField(TEXT("items"), ToJson(W.Type, W.At));
+			R->SetField(TEXT("items"), ToJson(W.Type, W.At, W.Dim));
 		}
 		else if (const FStructProperty* S = CastField<FStructProperty>(W.Type))
 		{

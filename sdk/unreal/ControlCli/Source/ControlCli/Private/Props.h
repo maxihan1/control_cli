@@ -10,7 +10,7 @@ namespace ControlCli
 	FJson SetProp(UObject* N, const FString& Path, const FString& Text);
 	FJson CallOn(UObject* N, const FString& Method, const TArray<TSharedPtr<FJsonValue>>& Args);
 
-	// Path 는 타입.칸. 하나뿐인 것(Subsystem · GameInstance · GameMode …)은 지금 살아 있는 것을, 그 밖은 클래스 기본 객체를 본다
+	// Path 는 타입.칸. 하나뿐인 것(Subsystem · GameInstance · GameMode …)은 지금 살아 있는 것을 보고 없으면 실패한다. 그 밖(설정 객체 …)은 클래스 기본 객체를 본다
 	FJson GetStatic(const FString& Path);
 	FJson SetStatic(const FString& Path, const FString& Text);
 	FJson CallStatic(const FString& Path, const TArray<TSharedPtr<FJsonValue>>& Args);
@@ -20,7 +20,9 @@ namespace ControlCli
 
 	// 이름의 앞 단어가 고르는 것 — 딸린 것의 클래스 줄기나 컴포넌트 이름이면 그것이고 앞 단어를 뗀다. 아니면 자신이다
 	UObject* PartOf(UObject* N, FString& Path);
-	TSharedPtr<FJsonValue> ToJson(const FProperty* P, const void* At);
+	// Dim 은 고정 길이 배열(P->ArrayDim)을 통째로 읽을 때만 준다
+	TSharedPtr<FJsonValue> ToJson(const FProperty* P, const void* At, int32 Dim = 1);
+	FString KeyText(const FMapProperty* M, const void* Key);
 	// ToJson 이 준 값을 set · call 이 받는 글자로
 	FString ToText(const TSharedPtr<FJsonValue>& V);
 	// 이름으로 칸을 찾는다. 없으면 nullptr

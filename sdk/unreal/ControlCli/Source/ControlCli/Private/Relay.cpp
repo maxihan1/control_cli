@@ -42,7 +42,9 @@ namespace ControlCli
 		});
 		Socket->OnConnectionError().AddSPLambda(this, [this](const FString&) { Down(); });
 		Socket->OnClosed().AddSPLambda(this, [this](int32, const FString&, bool) { Down(); });
-		Socket->Connect();
+		// 게임이 허용 목록(Online.HttpManager)에 없는 주소를 막아 두면 Connect 안에서 바로 Down 이 불린다. 소켓은 Connect 가 끝난 뒤에 놓는다
+		const TSharedPtr<IWebSocket> Keep = Socket;
+		Keep->Connect();
 	}
 
 	void FRelay::Down()
