@@ -54,6 +54,13 @@ namespace ControlCli
 		return Name;
 	}
 
+	// 그 모듈이 든 플러그인. 엔진의 GetModuleOwnerPlugin 은 에디터 빌드에만 있다
+	static TSharedPtr<IPlugin> PluginOf(const FName Module)
+	{
+		for (const TSharedRef<IPlugin>& P : IPluginManager::Get().GetEnabledPlugins()) if (P->GetDescriptor().Modules.ContainsByPredicate([Module](const FModuleDescriptor& M) { return M.Name == Module; })) return P;
+		return nullptr;
+	}
+
 	// C++ 는 게임 모듈이거나 프로젝트 플러그인의 모듈, BP 는 /Game 이거나 프로젝트 플러그인의 콘텐츠면 게임 것이다. 이 SDK 는 뺀다
 	bool IsGameClass(const UClass* C)
 	{
@@ -65,7 +72,7 @@ namespace ControlCli
 		if (!bGame)
 		{
 			const bool bNative = Owner.RemoveFromStart(TEXT("/Script/"));
-			const TSharedPtr<IPlugin> Plugin = bNative ? IPluginManager::Get().GetModuleOwnerPlugin(*Owner) : IPluginManager::Get().FindPlugin(Owner.Mid(1).Left(Owner.Mid(1).Find(TEXT("/"))));
+			const TSharedPtr<IPlugin> Plugin = bNative ? PluginOf(*Owner) : IPluginManager::Get().FindPlugin(Owner.Mid(1).Left(Owner.Mid(1).Find(TEXT("/"))));
 			FModuleStatus Module;
 			if (Plugin) bGame = Plugin->GetLoadedFrom() == EPluginLoadedFrom::Project && Plugin->GetName() != TEXT("ControlCli");
 			else bGame = bNative && FModuleManager::Get().QueryModule(*Owner, Module) && Module.bIsGameModule;
