@@ -1027,6 +1027,9 @@ async function pickGame(url: string, headers: Record<string, string>, want: stri
   for (;;) {
     let games = await relayGames(url, headers);
     if (before) games = games.filter((g) => !before.some((b) => b.key === g.key && b.since === g.since));
+    // 한 PC 의 둘째 클라이언트 key 는 첫째 key 뒤에 :<포트> 가 붙은 것이다. key 가 그대로 맞으면 그것을 먼저 고른다.
+    const exact = games.find((g) => g.key === want);
+    if (exact) return exact;
     if (want !== undefined) games = games.filter((g) => [g.key, g.app, g.model, g.device].some((v) => v.includes(want)));
     if (games.length === 1) return games[0];
     if (games.length > 1) throw new Error([`게임이 ${games.length}개 붙어 있습니다 — --game 으로 고릅니다`, ...games.map((g) => `  ${gameLine(g)} (${g.key})`)].join('\n'));

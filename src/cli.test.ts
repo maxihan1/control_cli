@@ -806,6 +806,24 @@ test('relay 에 게임이 여럿이면 목록을 보이고 --game 으로 고른�
   }
 });
 
+test('한 PC 의 클라이언트 둘이 relay 에 붙어 있어도 --game 에 key 를 그대로 주면 첫째(포트가 안 붙은 key)를 고른다', async () => {
+  const r = relay();
+  await new Promise<void>((ok) => r.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(r.address() as AddressInfo).port}`;
+  // 둘째의 key 는 첫째의 key 뒤에 :13102 가 붙은 것이라, 글자가 든 것을 고르면 첫째를 짚을 수 없다
+  const a = await fakeRelayGame(standardScreen(), url, { deviceId: 'same-pc-1' });
+  const b = await fakeRelayGame(standardScreen(), url, { deviceId: 'same-pc-1', port: 13102 });
+  try {
+    assert.match(await cli('-s=first', 'open', '--relay', url, '--game', 'com.fake.game@same-pc-'), /^세션 first 열림 — com\.fake\.game/m);
+    await cli('-s=first', 'close');
+  } finally {
+    a.close();
+    b.close();
+    r.closeAllConnections();
+    r.close();
+  }
+});
+
 test('이 컴퓨터 주소에 relay 가 없으면 open 이 백그라운드로 띄우고, 밖 주소는 띄우지 않는다', async () => {
   const { createServer } = await import('node:net');
   const probe = createServer();
