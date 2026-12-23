@@ -32,6 +32,8 @@ export interface Found {
   screen?: [number, number];
   /** inactive 로 찾은 꺼진 오브젝트 */
   active?: false;
+  /** find-at 만 — 맨 위 것이 누름을 지나치게 두면(충돌 설정을 안 바꾼 Unreal 캐릭터) 그 뒤에서 누름을 막는 것까지의 경로 */
+  under?: string[];
 }
 
 export interface FindOptions {
@@ -245,6 +247,7 @@ const found = (r: Record<string, unknown>): Found => ({
   rect: r.rect as Found['rect'],
   screen: r.screen as Found['screen'],
   active: r.active === false ? false : undefined,
+  ...(Array.isArray(r.under) ? { under: r.under as string[] } : {}),
 });
 // 기다린 값과 같은가 — CLI 인자는 늘 글자라 '10' · '[0, 1, 0]' 을 JSON 으로도 읽어 견준다.
 const sameValue = (got: unknown, want: unknown) => {
@@ -349,7 +352,9 @@ export class Game {
       const p = o.at && f?.rect ? { x: Math.round(f.rect[0] + f.rect[2] * o.at[0]), y: Math.round(f.rect[1] + f.rect[3] * o.at[1]) } : f?.x !== undefined && f.y !== undefined ? { x: f.x, y: f.y } : undefined;
       if (!f || !p || !pick) return p;
       const top = await this.findAt(p.x, p.y, extra({ camera: o.camera }));
-      const covered = top && top.path !== f.path && !top.path.startsWith(`${f.path}/`) && !f.path.startsWith(`${top.path}/`) ? top.path : undefined;
+      // 맨 위 것이 누름을 지나치게 두면 그 뒤의 것에도 닿는다. 덮은 것은 마지막에 누름을 막는 것이다
+      const met = top ? [top.path, ...(top.under ?? [])] : [];
+      const covered = met.some((m) => m === f.path || m.startsWith(`${f.path}/`) || f.path.startsWith(`${m}/`)) ? undefined : met.at(-1);
       if (!covered && f.interactable !== false) return p;
       if (Date.now() >= end) {
         if (covered) throw new Error(`${target} 을 누를 자리 (${p.x}, ${p.y}) 를 ${covered} 가 덮고 있습니다 — ${READY.maxMs / 1000}초 기다려도 그대로입니다. 페이드 · 팝업이 걷히길 wait 로 기다리거나, 덮은 것을 누르는 게 맞으면 그것을 누릅니다`);

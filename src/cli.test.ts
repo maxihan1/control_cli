@@ -557,7 +557,9 @@ test('click — 덮은 것이 걷히길 기다렸다 누르고, 그대로면 덮
   const fade = node('Fade', { at: [540, 960] });
   const ok = node('OkButton', { kind: 'Button', interactable: true, at: [540, 960], onClick: () => presses++ });
   const shade = node('Shade', { kind: 'Button', interactable: true, at: [540, 960] });
-  const g = new FakeGame([node('Hud', {}, [fade, ok]), node('Window', {}, [shade])]);
+  // Unreal 캐릭터는 누름을 지나치게 둔다. 그 캐릭터도, 바로 뒤의 상자도 누를 수 있고, 상자 뒤의 벽은 덮인 것이다
+  const stage = [node('Hero', { at: [300, 300], passes: true }), node('Chest', { at: [300, 300] }), node('Wall', { at: [300, 300] })];
+  const g = new FakeGame([node('Hud', {}, [fade, ok]), node('Window', {}, [shade]), ...stage]);
   const pc = await fakeTcp(g);
   const ck = (...argv: string[]) => cli('-s=ck', ...argv, '--port', String(pc.port));
   try {
@@ -570,6 +572,10 @@ test('click — 덮은 것이 걷히길 기다렸다 누르고, 그대로면 덮
     // 가짜 사각형은 자리 둘레 100×100 — 왼쪽 아래 가장자리를 누른다.
     assert.match(await ck('click', 'Shade', '--at', '0.05,0.05'), /^Ran: await game\.click\('Shade', \{ at: \[0\.05, 0\.05\] \}\)/);
     assert.deepEqual(g.commands.filter((c) => c.cmd === 'tap').map((c) => [c.x, c.y]), [[495, 915]]);
+    await ck('click', 'Hero');
+    await ck('click', 'Chest');
+    await assert.rejects(ck('click', 'Wall'), /Wall 을 누를 자리 \(300, 300\) 를 \/Chest 가 덮고 있습니다/);
+    assert.equal(await ck('find-at', '300', '300'), '- 좌표 (300, 300) 의 맨 위: /Hero(누르면 지나가 /Chest 에 닿습니다) — 케이스에는 주소로 씁니다');
     await assert.rejects(ck('click', 'Shade', '--at', '2,0'), /at 은 0~1 두 수입니다/);
     await assert.rejects(ck('click', 'Shade', '--at', 'x'), /--at 은 「x,y」 비율입니다/);
     await ck('close');

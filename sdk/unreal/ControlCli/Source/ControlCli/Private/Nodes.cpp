@@ -12,6 +12,7 @@
 #include "Components/EditableText.h"
 #include "Components/EditableTextBox.h"
 #include "Components/Image.h"
+#include "Components/MenuAnchor.h"
 #include "Components/MultiLineEditableText.h"
 #include "Components/MultiLineEditableTextBox.h"
 #include "Components/PanelWidget.h"
@@ -23,6 +24,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Components/WidgetSwitcher.h"
+#include "ControlCliOption.h"
 #include "Engine/Brush.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -39,6 +41,7 @@
 #include "UObject/ObjectKey.h"
 #include "UObject/UObjectIterator.h"
 #include "Widgets/SViewport.h"
+#include "Widgets/Text/STextBlock.h"
 
 namespace ControlCli
 {
@@ -51,6 +54,7 @@ namespace ControlCli
 	// BP 클래스 이름 뒤의 _C 를 뗀다
 	FString ClassNameOf(const UClass* C)
 	{
+		if (C == UControlCliOption::StaticClass()) return TEXT("Option");
 		FString Name = C->GetName();
 		Name.RemoveFromEnd(TEXT("_C"), ESearchCase::CaseSensitive);
 		return Name;
@@ -86,6 +90,7 @@ namespace ControlCli
 	// 켤 때마다 달라서 클래스 이름(BP_Enemy)으로 부른다. 같은 이름은 주소에서 형제 순번이 갈라 준다
 	FString NameOf(const UObject* N)
 	{
+		if (N->IsA<UControlCliOption>()) return ClassNameOf(N->GetClass());
 		const AActor* A = Cast<AActor>(N);
 		const FString Name = A ? A->GetActorNameOrLabel() : N->GetName();
 		FString Number = Name;
@@ -101,9 +106,29 @@ namespace ControlCli
 		return Cast<UPanelWidget>(U->GetRootWidget());
 	}
 
-	// Slate 위젯 아래에서 처음 만나는 UserWidget 들 — 목록 항목(ListView)이나 CommonUI 스택은 UMG 자식이 아니라 Slate 로만 이어져 있다
-	static void Hosted(const TSharedRef<SWidget>& Under, TArray<UObject*>& Out)
+	// 펼친 콤보박스의 줄을 감싼 것. 같은 줄이면 같은 것을 다시 써서 @id 가 그대로다
+	static UObject* OptionOf(const TSharedRef<SWidget>& Row)
 	{
+		static TArray<UControlCliOption*> Made;
+		for (int32 i = Made.Num() - 1; i >= 0; --i)
+		{
+			if (Made[i]->GetCachedWidget()) continue;
+			Made[i]->RemoveFromRoot();
+			Made.RemoveAtSwap(i);
+		}
+		if (UControlCliOption** O = Made.FindByPredicate([&Row](const UControlCliOption* X) { return X->GetCachedWidget() == Row; })) return *O;
+		UControlCliOption* O = NewObject<UControlCliOption>();
+		O->AddToRoot();
+		O->Wrap(Row);
+		Made.Add(O);
+		return O;
+	}
+
+	// Slate 위젯 아래에서 처음 만나는 UserWidget 과 콤보박스의 줄 — 목록 항목(ListView) · CommonUI 스택 · 펼친 메뉴는 UMG 자식이 아니라 Slate 로만 이어져 있다.
+	// First 는 볼 자식의 첫 번호
+	static void Hosted(const TSharedRef<SWidget>& Under, TArray<UObject*>& Out, int32 First = 0)
+	{
+		static const FName Row = TEXT("SComboRow<OptionType>");
 		static TMap<const SWidget*, UUserWidget*> Made;
 		static uint64 Frame = 0;
 		if (Frame != GFrameCounter)
@@ -113,10 +138,11 @@ namespace ControlCli
 			for (TObjectIterator<UUserWidget> It; It; ++It) if (const TSharedPtr<SWidget> S = It->GetCachedWidget()) Made.Add(S.Get(), *It);
 		}
 		FChildren* C = Under->GetAllChildren();
-		for (int32 i = 0; i < C->Num(); ++i)
+		for (int32 i = First; i < C->Num(); ++i)
 		{
 			const TSharedRef<SWidget> K = C->GetChildAt(i);
 			if (UUserWidget* const* U = Made.Find(&K.Get())) Out.Add(*U);
+			else if (K->GetType() == Row) Out.Add(OptionOf(K));
 			else Hosted(K, Out);
 		}
 	}
@@ -222,7 +248,12 @@ namespace ControlCli
 			UWidget* W = CastChecked<UWidget>(N);
 			const UUserWidget* U = Cast<UUserWidget>(W);
 			UPanelWidget* P = U ? RootPanel(U) : Cast<UPanelWidget>(W);
-			if (P) for (int32 i = 0; i < P->GetChildrenCount(); ++i) Out.Add(P->GetChildAt(i));
+			if (P)
+			{
+				for (int32 i = 0; i < P->GetChildrenCount(); ++i) Out.Add(P->GetChildAt(i));
+				// 펼친 메뉴는 Slate 의 둘째 자식이다. 첫째는 위에서 넣은 UMG 자식이다
+				if (P->IsA<UMenuAnchor>()) if (const TSharedPtr<SWidget> S = P->GetCachedWidget()) Hosted(S.ToSharedRef(), Out, 1);
+			}
 			else if (U) Out.Add(U->GetRootWidget());
 			else if (const TSharedPtr<SWidget> S = W->GetCachedWidget()) Hosted(S.ToSharedRef(), Out);
 		}
@@ -279,6 +310,17 @@ namespace ControlCli
 		return Out;
 	}
 
+	// 처음 만나는 Slate 글자
+	static FString SlateText(const TSharedRef<SWidget>& S)
+	{
+		static const FName Text = TEXT("STextBlock");
+		if (S->GetType() == Text) return StaticCastSharedRef<STextBlock>(S)->GetText().ToString();
+		FString Out;
+		FChildren* C = S->GetAllChildren();
+		for (int32 i = 0; i < C->Num() && Out.IsEmpty(); ++i) Out = SlateText(C->GetChildAt(i));
+		return Out;
+	}
+
 	TOptional<FString> TextOf(const UObject* N)
 	{
 		const auto Secret = [](const FText& T, bool bHide) { return bHide && !T.IsEmpty() ? FString(TEXT("***")) : T.ToString(); };
@@ -289,6 +331,7 @@ namespace ControlCli
 		if (const UMultiLineEditableTextBox* T = Cast<UMultiLineEditableTextBox>(N)) return T->GetText().ToString();
 		if (const UMultiLineEditableText* T = Cast<UMultiLineEditableText>(N)) return T->GetText().ToString();
 		if (const UComboBoxString* T = Cast<UComboBoxString>(N)) return T->GetSelectedOption();
+		if (const UControlCliOption* T = Cast<UControlCliOption>(N)) if (const TSharedPtr<SWidget> S = T->GetCachedWidget()) return SlateText(S.ToSharedRef());
 		if (const AActor* A = Cast<AActor>(N)) if (const UTextRenderComponent* T = A->FindComponentByClass<UTextRenderComponent>()) return T->Text.ToString();
 		return {};
 	}
@@ -300,7 +343,7 @@ namespace ControlCli
 		if (UTextBlock* W = Cast<UTextBlock>(N)) W->SetText(T);
 		else if (URichTextBlock* R = Cast<URichTextBlock>(N)) R->SetText(T);
 		else if (InWorld) InWorld->SetText(T);
-		else if (TextOf(N) && !N->IsA<UComboBoxString>()) return Fail(FString::Printf(TEXT("%s 은 입력칸이라 type 으로 넣습니다"), *Target));
+		else if (TextOf(N) && !N->IsA<UComboBoxString>() && !N->IsA<UControlCliOption>()) return Fail(FString::Printf(TEXT("%s 은 입력칸이라 type 으로 넣습니다"), *Target));
 		else return Fail(FString::Printf(TEXT("%s 에 글자 위젯(TextBlock · RichTextBlock)이 없습니다"), *Target));
 		FJson Reply = Ok();
 		Reply->SetStringField(TEXT("text"), *TextOf(N));
@@ -315,7 +358,7 @@ namespace ControlCli
 			TInlineComponentArray<UPrimitiveComponent*> All(A);
 			return All.ContainsByPredicate([](const UPrimitiveComponent* C) { return C->OnClicked.IsBound() || C->OnInputTouchBegin.IsBound(); });
 		}
-		if (N->IsA<UButton>() || N->IsA<UCheckBox>() || N->IsA<USlider>() || N->IsA<USpinBox>() || N->IsA<UComboBoxString>() || N->IsA<UComboBoxKey>()) return true;
+		if (N->IsA<UButton>() || N->IsA<UCheckBox>() || N->IsA<USlider>() || N->IsA<USpinBox>() || N->IsA<UComboBoxString>() || N->IsA<UComboBoxKey>() || N->IsA<UControlCliOption>()) return true;
 		if (N->IsA<UEditableTextBox>() || N->IsA<UEditableText>() || N->IsA<UMultiLineEditableTextBox>() || N->IsA<UMultiLineEditableText>()) return true;
 		if (const UBorder* B = Cast<UBorder>(N)) return B->OnMouseButtonDownEvent.IsBound();
 		if (const UImage* I = Cast<UImage>(N)) return I->OnMouseButtonDownEvent.IsBound();
@@ -365,7 +408,7 @@ namespace ControlCli
 		return LexToString(Id);
 	}
 
-	// 켜졌지만 안 보이는 것 — 투명도 곱이 0.01 이하이거나 화면 밖이거나 크기가 0 이다. Actor 는 크기만 본다
+	// 켜졌지만 안 보이는 것 — 투명도 곱이 0.01 이하이거나, 화면 밖이거나 목록에서 굴려 나갔거나, 크기가 0 이다. Actor 는 크기만 본다
 	static FJson DumpNode(UObject* N, float Opacity)
 	{
 		FJson R = MakeShared<FJsonObject>();
@@ -385,8 +428,8 @@ namespace ControlCli
 				Opacity *= U->GetColorAndOpacity().A;
 				if (const UPanelWidget* P = RootPanel(U)) Opacity *= P->GetRenderOpacity();
 			}
-			const TOptional<FBox2D> B = BoxOf(N);
-			bVisible = Opacity > 0.01f && B && B->GetSize().X >= 1 && B->GetSize().Y >= 1 && B->Intersect(FBox2D(FVector2D::ZeroVector, FVector2D(ScreenSize())));
+			const TOptional<FBox2D> B = SeenOf(W);
+			bVisible = Opacity > 0.01f && B && B->Intersect(FBox2D(FVector2D::ZeroVector, FVector2D(ScreenSize())));
 		}
 		else bVisible = !CastChecked<AActor>(N)->GetActorScale3D().IsNearlyZero();
 		R->SetBoolField(TEXT("visible"), bVisible);
@@ -442,7 +485,8 @@ namespace ControlCli
 		}
 	}
 
-	// 누를 수 있는 UI 가 안전 영역 밖이거나 서로 겹치는지. 부모 · 자식 사이는 겹침으로 안 본다
+	// 누를 수 있는 UI 가 안전 영역 밖이거나 서로 겹치는지. 부모 · 자식 사이는 겹침으로 안 본다.
+	// 꺼진 것 · 목록에서 굴려 나간 것 · 다른 것이 가운데를 덮은 것은 지금 누를 수 없어 뺀다(Unity 와 같다)
 	FJson Layout(const FString& Target)
 	{
 		TArray<FTrail> All;
@@ -457,7 +501,14 @@ namespace ControlCli
 			AllUnder(F.Trail, All);
 		}
 		TArray<TPair<FTrail, FBox2D>> Items;
-		for (const FTrail& T : All) if (T.Last()->IsA<UWidget>() && TakesPress(T.Last())) if (const TOptional<FBox2D> B = BoxOf(T.Last())) Items.Add({ T, *B });
+		FDrawn Drawn;
+		for (const FTrail& T : All)
+		{
+			const UWidget* W = Cast<UWidget>(T.Last());
+			if (!W || !TakesPress(W) || !IsEnabled(W)) continue;
+			const TOptional<FBox2D> B = SeenOf(W);
+			if (B && WidgetAt(B->GetCenter(), Drawn).Contains(W)) Items.Add({ T, *B });
+		}
 		const FVector2D Size(ScreenSize());
 		FMargin Cut;
 		FSlateApplication::Get().GetSafeZoneSize(Cut, Size);

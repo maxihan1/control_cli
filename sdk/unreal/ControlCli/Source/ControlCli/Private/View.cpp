@@ -12,7 +12,9 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Layout/ArrangedChildren.h"
 #include "SceneView.h"
 #include "UObject/UObjectIterator.h"
 #include "UnrealClient.h"
@@ -24,9 +26,14 @@
 
 namespace ControlCli
 {
+	static TSharedPtr<SViewport> GameScreen()
+	{
+		return GEngine->GameViewport ? GEngine->GameViewport->GetGameViewportWidget() : nullptr;
+	}
+
 	static const FGeometry& ViewportGeometry()
 	{
-		const TSharedPtr<SViewport> V = GEngine->GameViewport ? GEngine->GameViewport->GetGameViewportWidget() : nullptr;
+		const TSharedPtr<SViewport> V = GameScreen();
 		static const FGeometry None;
 		return V ? V->GetTickSpaceGeometry() : None;
 	}
@@ -96,13 +103,34 @@ namespace ControlCli
 		for (const AActor* K : Attached) if (!K->IsHidden()) Bounds(K, Out);
 	}
 
+	// 위젯의 지금 자리. 굴려 나간 줄처럼 그리지 않는 위젯은 엔진이 마지막으로 그린 자리를 그대로 들고 있어, 부모의 자리에서 다시 놓아 본다
+	static FGeometry PlaceOf(const TSharedRef<SWidget>& S)
+	{
+		static TMap<const SWidget*, FGeometry> Known;
+		static uint64 Frame = 0;
+		if (Frame != GFrameCounter)
+		{
+			Frame = GFrameCounter;
+			Known.Reset();
+		}
+		const TSharedPtr<SWidget> Up = S == GameScreen() ? nullptr : S->GetParentWidget();
+		if (!Known.Contains(&S.Get()) && Up)
+		{
+			FArrangedChildren Kids(EVisibility::All);
+			Up->ArrangeChildren(PlaceOf(Up.ToSharedRef()), Kids);
+			for (int32 i = 0; i < Kids.Num(); ++i) Known.Add(&Kids[i].Widget.Get(), Kids[i].Geometry);
+		}
+		const FGeometry* G = Known.Find(&S.Get());
+		return G ? *G : S->GetTickSpaceGeometry();
+	}
+
 	// 위젯의 점들(왼쪽 위 0,0 · 오른쪽 아래 1,1)을 화면 자리로. 못 옮기면 비어 있다
-	static TArray<FVector2D> Spots(const UWidget* W, const TArray<FVector2f>& Parts, const UCameraComponent* Camera)
+	static TArray<FVector2D> Spots(const TSharedPtr<SWidget>& S, const TArray<FVector2f>& Parts, const UCameraComponent* Camera)
 	{
 		TArray<FVector2D> Out;
-		const TSharedPtr<SWidget> S = W->GetCachedWidget();
 		if (!S) return Out;
-		for (const FVector2f& P : Parts) Out.Add(FVector2D(W->GetCachedGeometry().GetAbsolutePositionAtCoordinates(P)));
+		const FGeometry Place = PlaceOf(S.ToSharedRef());
+		for (const FVector2f& P : Parts) Out.Add(FVector2D(Place.GetAbsolutePositionAtCoordinates(P)));
 		const TSharedPtr<SWindow> Window = FSlateApplication::Get().FindWidgetWindow(S.ToSharedRef());
 		if (!Window || !Window->IsVirtualWindow())
 		{
@@ -134,7 +162,7 @@ namespace ControlCli
 	{
 		if (const UWidget* W = Cast<UWidget>(N))
 		{
-			const TArray<FVector2D> P = Spots(W, { FVector2f(0.5f, 0.5f) }, Camera);
+			const TArray<FVector2D> P = Spots(W->GetCachedWidget(), { FVector2f(0.5f, 0.5f) }, Camera);
 			return P.IsEmpty() ? TOptional<FVector2D>() : P[0];
 		}
 		FSceneViewProjectionData View;
@@ -145,12 +173,31 @@ namespace ControlCli
 		return Project(View, Boxes.Num() > 0 ? Boxes[0].GetCenter() : A->GetActorLocation());
 	}
 
+	static FBox2D SlateBox(const TSharedPtr<SWidget>& S, const UCameraComponent* Camera)
+	{
+		FBox2D Out(ForceInit);
+		for (const FVector2D& P : Spots(S, { FVector2f(0, 0), FVector2f(1, 0), FVector2f(0, 1), FVector2f(1, 1) }, Camera)) Out += P;
+		return Out;
+	}
+
+	TOptional<FBox2D> SeenOf(const UWidget* W)
+	{
+		TSharedPtr<SWidget> S = W->GetCachedWidget();
+		FBox2D Out = SlateBox(S, nullptr);
+		while (Out.bIsValid && (S = S->GetParentWidget()))
+		{
+			const EWidgetClipping How = S->GetClipping();
+			if (How != EWidgetClipping::Inherit && How != EWidgetClipping::OnDemand) Out = Out.Overlap(SlateBox(S, nullptr));
+		}
+		return Out.bIsValid && Out.GetSize().X >= 1 && Out.GetSize().Y >= 1 ? TOptional<FBox2D>(Out) : TOptional<FBox2D>();
+	}
+
 	TOptional<FBox2D> BoxOf(const UObject* N, const UCameraComponent* Camera)
 	{
 		FBox2D Out(ForceInit);
 		if (const UWidget* W = Cast<UWidget>(N))
 		{
-			for (const FVector2D& P : Spots(W, { FVector2f(0, 0), FVector2f(1, 0), FVector2f(0, 1), FVector2f(1, 1) }, Camera)) Out += P;
+			Out = SlateBox(W->GetCachedWidget(), Camera);
 			return Out.bIsValid ? TOptional<FBox2D>(Out) : TOptional<FBox2D>();
 		}
 		FSceneViewProjectionData View;
@@ -167,8 +214,7 @@ namespace ControlCli
 		return Out.bIsValid ? TOptional<FBox2D>(Out) : TOptional<FBox2D>();
 	}
 
-	// 켜진 위젯마다 그것이 만든 Slate 위젯
-	static void SlateOf(const FTrail& Trail, TMap<const SWidget*, FTrail>& Out)
+	static void SlateOf(const FTrail& Trail, FDrawn& Out)
 	{
 		const UWidget* W = Cast<UWidget>(Trail.Last());
 		if (!W) return;
@@ -181,23 +227,44 @@ namespace ControlCli
 		}
 	}
 
-	// 맨 위 — 누름을 받는 위젯이 먼저, 없으면 카메라에서 쏜 줄에 처음 맞는 Actor
-	FTrail FindAt(const FVector2D& At, const UCameraComponent* Camera)
+	FTrail WidgetAt(const FVector2D& At, FDrawn& Known)
 	{
+		if (Known.IsEmpty())
+		{
+			for (UObject* N : Screens(false)) SlateOf({ N }, Known);
+			for (const FTrail& T : Boards()) SlateOf(T, Known);
+		}
 		FSlateApplication& Slate = FSlateApplication::Get();
 		const FWidgetPath Path = Slate.LocateWindowUnderMouse(ToDesktop(At), Slate.GetInteractiveTopLevelWindows(), true);
-		TMap<const SWidget*, FTrail> Made;
-		for (UObject* N : Screens(false)) SlateOf({ N }, Made);
-		for (const FTrail& T : Boards()) SlateOf(T, Made);
-		for (int32 i = Path.Widgets.Num() - 1; i >= 0; --i) if (const FTrail* T = Made.Find(&Path.Widgets[i].Widget.Get())) return *T;
+		for (int32 i = Path.Widgets.Num() - 1; i >= 0; --i) if (const FTrail* T = Known.Find(&Path.Widgets[i].Widget.Get())) return *T;
+		return {};
+	}
+
+	// 누름을 받는 위젯이 먼저, 없으면 카메라에서 쏜 줄에 맞는 Actor
+	TArray<FTrail> FindAt(const FVector2D& At, const UCameraComponent* Camera)
+	{
+		FDrawn Drawn;
+		if (const FTrail T = WidgetAt(At, Drawn); T.Num() > 0) return { T };
 
 		FSceneViewProjectionData View;
 		if (!ViewOf(Camera, View)) return {};
 		FVector From, Along;
 		FSceneView::DeprojectScreenToWorld(FVector2D(At.X, ScreenSize().Y - At.Y), View.GetConstrainedViewRect(), View.ComputeViewProjectionMatrix().InverseFast(), From, Along);
-		FHitResult Hit;
-		if (!GameWorld()->LineTraceSingleByChannel(Hit, From, From + Along * HALF_WORLD_MAX, ECC_Visibility)) return {};
-		return TrailOf(Hit.GetActor());
+		// 엔진의 누름은 Visibility 채널을 막는 것에 닿는데, 캐릭터는 기본 설정이 그 채널을 지나치게 둔다. 그런 것도 보이면 답에 넣고 막는 것에서 멈춘다
+		TArray<FHitResult> Hits;
+		GameWorld()->LineTraceMultiByObjectType(Hits, From, From + Along * HALF_WORLD_MAX, FCollisionObjectQueryParams::AllObjects);
+		TArray<FTrail> Out;
+		for (const FHitResult& H : Hits)
+		{
+			const UPrimitiveComponent* C = H.GetComponent();
+			if (!C) continue;
+			const bool bStops = C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block;
+			// 캐릭터의 몸통(뿌리 캡슐)은 그려지지 않아도 그 캐릭터의 자리다. 카메라를 품은 것(1인칭 몸)은 안 보인다
+			const bool bShown = !H.bStartPenetrating && ((C->IsVisible() && !C->bHiddenInGame) || (C->GetOwner()->IsA<APawn>() && C == C->GetOwner()->GetRootComponent()));
+			if (bStops || bShown) if (const FTrail T = TrailOf(C->GetOwner()); T.Num() > 0) Out.AddUnique(T);
+			if (bStops) break;
+		}
+		return Out;
 	}
 
 	TSharedPtr<FJsonValue> Pair(int64 A, int64 B)

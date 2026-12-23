@@ -80,10 +80,14 @@ namespace ControlCli
 		const UCameraComponent* Camera;
 		const FString Problem = CameraOf(C, Camera);
 		if (!Problem.IsEmpty()) return Fail(Problem);
-		const FTrail T = FindAt(At, Camera);
+		const TArray<FTrail> All = FindAt(At, Camera);
 		FJson R = Ok();
-		R->SetBoolField(TEXT("found"), T.Num() > 0);
-		return T.IsEmpty() ? R : Describe(T, false, Camera, R);
+		R->SetBoolField(TEXT("found"), All.Num() > 0);
+		if (All.IsEmpty()) return R;
+		TArray<TSharedPtr<FJsonValue>> Under;
+		for (int32 i = 1; i < All.Num(); ++i) Under.Add(MakeShared<FJsonValueString>(PathOf(All[i], false)));
+		if (Under.Num() > 0) R->SetArrayField(TEXT("under"), Under);
+		return Describe(All[0], false, Camera, R);
 	}
 
 	static bool bSdkLog = false;
