@@ -102,7 +102,6 @@ class UTouchProbe : public UUserWidget
 public:
 	UPROPERTY() TObjectPtr<UTextBlock> Output;
 	UPROPERTY() TObjectPtr<UTextBlock> Input;
-	UPROPERTY() FString Note;
 	UPROPERTY() TArray<FProbeWave> Waves;
 	UPROPERTY() TArray<float> Breaks = { 1.5f, 3.0f };
 	UPROPERTY() TObjectPtr<UProbeData> Data;

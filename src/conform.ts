@@ -74,8 +74,9 @@ export interface Sample {
   baseComponent: string;
   childLabel: [string, string];
   textSet: string[];
-  /** TouchProbe 의 static 타입 이름 · components 의 type · Output 칸 타입 · Say 인자 타입 */
+  /** TouchProbe 의 static 타입 이름 · static 글자 칸 · components 의 type · Output 칸 타입 · Say 인자 타입 */
   probe: string;
+  note: string;
   probeType: string;
   outputType: string;
   sayArgs: string[];
@@ -102,6 +103,7 @@ export const UNITY: Sample = {
   childLabel: ['/SampleCanvas/TmpLoginButton', 'TMP Login'],
   textSet: ['StatusText', 'TmpStatusText', 'UitkStatusText'],
   probe: 'Sample.TouchProbe',
+  note: 'Sample.TouchProbe.Note',
   probeType: 'Sample.TouchProbe',
   outputType: 'Text',
   sayArgs: ['String', 'Int32'],
@@ -128,6 +130,7 @@ export const GODOT: Sample = {
   childLabel: ['/SampleCanvas/LoginButton', 'Login'],
   textSet: ['StatusText'],
   probe: 'TouchProbe',
+  note: 'TouchProbe.Note',
   probeType: 'res://touch_probe.gd',
   outputType: 'Label',
   sayArgs: ['String', 'int'],
@@ -154,6 +157,8 @@ export const UNREAL: Sample = {
   childLabel: ['/SampleCanvas/LoginButton', 'Login'],
   textSet: ['StatusText'],
   probe: 'TouchProbe',
+  // Unreal 에는 static 칸이 없다. 게임을 도는 동안 하나뿐인 Subsystem 의 칸을 본다
+  note: 'SampleState.Note',
   probeType: '/Script/ControlCliSample.TouchProbe',
   outputType: 'TextBlock',
   sayArgs: ['String', 'int32'],
@@ -357,12 +362,12 @@ const stepsFor = (s: Sample): Step[] => [
   },
   {
     cmds: ['static-call', 'static-get', 'static-set'],
-    label: `A static-call ${s.probe}.Add 2 3 → 5 · static-set/get ${s.probe}.Note`,
+    label: `A static-call ${s.probe}.Add 2 3 → 5 · static-set/get ${s.note}`,
     run: async (g) => {
       same('Add', await g.callStatic(`${s.probe}.Add`, [2, 3]), 5);
       const note = `note ${Date.now()}`;
-      same('static-set', await g.setStatic(`${s.probe}.Note`, note), note);
-      same('static-get', await g.getStatic(`${s.probe}.Note`), note);
+      same('static-set', await g.setStatic(s.note, note), note);
+      same('static-get', await g.getStatic(s.note), note);
     },
   },
   {
@@ -576,10 +581,10 @@ const stepsFor = (s: Sample): Step[] => [
   },
   {
     cmds: ['watch', 'changes', 'static-set', 'set'],
-    label: `L2 값 감시 — watch ${s.probe}.Note · StatusText ${s.text}, 번갈아 두 번씩 'watch-<n>-<k>' 로 바꾸면 changes 에 바꾼 차례대로 before → value`,
+    label: `L2 값 감시 — watch ${s.note} · StatusText ${s.text}, 번갈아 두 번씩 'watch-<n>-<k>' 로 바꾸면 changes 에 바꾼 차례대로 before → value`,
     run: async (g) => {
       const from = (await g.changes()).last;
-      const note = `${s.probe}.Note`;
+      const note = s.note;
       const last = { note: await g.watchStatic(note), status: await g.watch('StatusText', s.text) };
       const n = Date.now();
       const want: Record<string, unknown>[] = [];
@@ -914,15 +919,15 @@ const stepsFor = (s: Sample): Step[] => [
   {
     cmds: ['static-set', 'static-get'],
     needs: 'raw',
-    label: `HTTP 요청으로 온 줄은 명령으로 읽지 않고 끊는다. POST 본문의 static-set 뒤에도 ${s.probe}.Note 가 그대로`,
+    label: `HTTP 요청으로 온 줄은 명령으로 읽지 않고 끊는다. POST 본문의 static-set 뒤에도 ${s.note} 가 그대로`,
     run: async (g, hooks) => {
       // 브라우저에서 연 사이트가 fetch 로 이 포트에 보내는 요청과 같은 글자다. 본문 줄이 명령으로 읽히면 Note 가 바뀐다.
       const note = `note ${Date.now()}`;
-      await g.setStatic(`${s.probe}.Note`, note);
-      const body = JSON.stringify({ cmd: 'static-set', prop: `${s.probe}.Note`, value: 'from http' });
+      await g.setStatic(s.note, note);
+      const body = JSON.stringify({ cmd: 'static-set', prop: s.note, value: 'from http' });
       const got = await hooks.raw!(`POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(body) + 1}\r\n\r\n${body}\n`);
       same('HTTP 요청에 돌려준 글자', got, '');
-      same('Note', await g.getStatic(`${s.probe}.Note`), note);
+      same('Note', await g.getStatic(s.note), note);
     },
   },
   { cmds: ['errors'], label: 'errors 가 비었다', run: async (g) => same('오류', (await g.errors()).errors.map((e) => e.message), []) },
