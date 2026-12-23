@@ -26,6 +26,8 @@ namespace ControlCli
 	// 컴포넌트처럼 딸린 것 — 자신이 먼저다. components · @component · 칸 주소의 앞 단어가 여기서 찾는다
 	TArray<UObject*> PartsOf(UObject* N);
 	TOptional<FString> TextOf(const UObject* N);
+	// 글자 위젯의 글자를 바꾼다. 입력칸 · 글자가 없는 것은 실패
+	FJson SetText(UObject* N, const FString& Target, const FString& Text);
 	FString IdOf(const UObject* N);
 	FJson Dump();
 	FJson Layout(const FString& Target);
@@ -51,6 +53,8 @@ namespace ControlCli
 	// ── 화면 자리(View.cpp) — 화면 픽셀, 왼쪽 아래 0,0 ──
 
 	FIntPoint ScreenSize();
+	// macOS 는 지금 보는 데스크톱(Space)에 없는 창을 누를 수 없다고 본다. 게임은 거기서도 돌고 있어 프레임마다 누를 수 있게 둔다
+	void KeepReachable();
 	// 화면 자리를 Slate 가 쓰는 데스크톱 자리로
 	FVector2D ToDesktop(const FVector2D& At);
 	// 누를 자리. 카메라 뒤에 있거나 화면에 없으면 비어 있다

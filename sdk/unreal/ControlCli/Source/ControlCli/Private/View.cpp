@@ -15,6 +15,10 @@
 #include "SceneView.h"
 #include "UnrealClient.h"
 #include "Widgets/SViewport.h"
+#include "Widgets/SWindow.h"
+#if PLATFORM_MAC
+#include "Mac/CocoaWindow.h"
+#endif
 
 namespace ControlCli
 {
@@ -23,6 +27,14 @@ namespace ControlCli
 		const TSharedPtr<SViewport> V = GEngine->GameViewport ? GEngine->GameViewport->GetGameViewportWidget() : nullptr;
 		static const FGeometry None;
 		return V ? V->GetTickSpaceGeometry() : None;
+	}
+
+	void KeepReachable()
+	{
+#if PLATFORM_MAC
+		const TSharedPtr<SWindow> W = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+		if (W && W->GetNativeWindow()) static_cast<FCocoaWindow*>(W->GetNativeWindow()->GetOSWindowHandle())->bIsOnActiveSpace = true;
+#endif
 	}
 
 	FIntPoint ScreenSize()

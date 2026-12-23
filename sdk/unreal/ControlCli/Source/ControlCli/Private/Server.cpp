@@ -5,6 +5,8 @@
 #include "Common/TcpSocketBuilder.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Nodes.h"
+#include "Records.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -90,6 +92,8 @@ namespace ControlCli
 			Destroy(Peers[i].Socket);
 			Peers.RemoveAt(i);
 		}
+		KeepReachable();
+		TickRecords();
 		Run();
 		for (int32 i = Peers.Num() - 1; i >= 0; --i)
 		{

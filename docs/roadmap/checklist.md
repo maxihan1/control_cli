@@ -140,7 +140,7 @@
 - [x] 1단계. Server · ping · `instrument` · caps 테스트 — 이 맥 `-game` 에서 ping · 깨진 줄 · HTTP 줄 끊기 · 한 연결 300개 · 둘째 클라이언트 13102 · 끌 때 포트 닫기 확인
 - [x] 2단계. 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` — 빌드 · 맵 만들기 · 화면(스크린샷) · Error 로그 없음까지 봤다. conform 은 `open` 이 `tree` 를 써서 3단계부터 돌린다
 - [x] 3단계. 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout — 이 맥 `-game` conform 통과 10 · 실패 0
-- [ ] 4단계. 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts
+- [x] 4단계. 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts — 이 맥 `-game` conform 통과 24 · 실패 0. 틀린 이름 · 타입 · 경로와 구조체 안쪽 쓰기 · 엔진 함수 호출은 직접 물어 확인
 - [ ] 5단계. 입력 전부
 - [ ] 6단계. 레벨 · 시간 배율 · 저장 값 · 로그 · 알림 · 스크린샷
 - [ ] 7단계. 패키징한 앱 `conform` "통과 56 · 실패 0 · 미실행 11" · 클라이언트 둘 · relay · 드라이버 · README

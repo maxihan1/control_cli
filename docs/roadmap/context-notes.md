@@ -488,3 +488,9 @@
 - 로그 위치. 패키징한 앱은 샌드박스라 `~/Library/Containers/<번들 id>/Data/Library/Logs/<프로젝트>/<프로젝트>.log`, `-game` 은 `~/Library/Logs/<프로젝트>/<프로젝트>.log`
 - 맵은 Python commandlet 으로 만든다. `spawn_actor_from_object` 는 commandlet 에서 None 을 준다. `spawn_actor_from_class` 로 만들고 mesh 를 따로 넣는다. 같은 이름의 맵이 있으면 `new_level` 이 실패하니 먼저 지운다
 - Epic Games Launcher(20.3.3 · 20.3.13)가 이 맥에서 두 번 스스로 꺼졌다. 설치는 [Unreal Engine] 탭의 설치 버튼으로 시작해 16분 걸렸다(44GB)
+
+## 2026-12-23 — P7 4단계
+
+- 게임 창이 지금 보는 데스크톱(Space)에 없으면 `find-at` 이 아무것도 못 찾았다. 3단계에서 통과한 줄이 11분 뒤 실패해서 알았다. 맥의 `FMacWindow::IsPointInWindow` 가 `bIsOnActiveSpace` 가 거짓이면 창 밖이라고 답한다. 입력도 같은 함수를 거치므로 그대로 두면 다른 데스크톱으로 옮겨 가는 순간 모든 입력이 안 먹는다. 이 값을 읽는 곳이 엔진에 이 함수 하나뿐이라 SDK 가 프레임마다 참으로 되돌린다(`KeepReachable`)
+- `ImportText_Direct` 는 없는 에셋 경로를 넣으면 실패하지 않고 null 을 넣는다. 객체 칸은 `StaticLoadObject` 로 직접 찾아 없으면 실패로 답한다
+- `Hidden` 인 위젯은 꺼진 것으로 센다. `set TextBlock.Visibility Hidden` 뒤에는 `--inactive` 로 찾아 되돌린다

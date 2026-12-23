@@ -7,6 +7,8 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/EngineVersion.h"
 #include "Nodes.h"
+#include "Props.h"
+#include "Records.h"
 
 namespace ControlCli
 {
@@ -80,6 +82,28 @@ namespace ControlCli
 		return T.IsEmpty() ? R : Describe(T, false, Camera, R);
 	}
 
+	static TArray<TSharedPtr<FJsonValue>> Args(const FJsonObject& C)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* V;
+		return C.TryGetArrayField(TEXT("args"), V) ? *V : TArray<TSharedPtr<FJsonValue>>();
+	}
+
+	// 주소 하나를 짚어 그것에 하는 일
+	template <typename T>
+	static FAnswer On(const FJsonObject& C, T Do)
+	{
+		const FFound F = Find(Str(C, TEXT("target")), Flag(C, TEXT("inactive")));
+		return F.Trail.IsEmpty() ? Fail(F.Problem) : Do(F.Trail.Last());
+	}
+
+	// 번호 뒤만 가져가는 기록
+	static FAnswer Since(const FJsonObject& C, FJson (*Read)(int64))
+	{
+		double N = 0;
+		C.TryGetNumberField(TEXT("since"), N);
+		return N < 0 ? Fail(TEXT("since 는 0 이상이어야 합니다")) : Read(int64(N));
+	}
+
 	struct FCommand
 	{
 		const TCHAR* Name;
@@ -91,14 +115,29 @@ namespace ControlCli
 		{ TEXT("ping"), [](const FJsonObject&) -> FAnswer { return Ping(); } },
 		{ TEXT("tree"), [](const FJsonObject&) -> FAnswer { return Dump(); } },
 		{ TEXT("find"), FindOne },
+		{ TEXT("get"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return GetProp(N, Str(C, TEXT("prop"))); }); } },
 		{ TEXT("layout"), [](const FJsonObject& C) -> FAnswer { return Layout(Str(C, TEXT("target"))); } },
+		{ TEXT("call"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return CallOn(N, Str(C, TEXT("method")), Args(C)); }); } },
+		{ TEXT("set"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return SetProp(N, Str(C, TEXT("prop")), Str(C, TEXT("value"))); }); } },
+		{ TEXT("static-call"), [](const FJsonObject& C) -> FAnswer { return CallStatic(Str(C, TEXT("method")), Args(C)); } },
+		{ TEXT("static-get"), [](const FJsonObject& C) -> FAnswer { return GetStatic(Str(C, TEXT("prop"))); } },
+		{ TEXT("static-set"), [](const FJsonObject& C) -> FAnswer { return SetStatic(Str(C, TEXT("prop")), Str(C, TEXT("value"))); } },
 		{ TEXT("find-all"), FindMany },
 		{ TEXT("find-at"), FindPoint },
+		{ TEXT("components"), [](const FJsonObject& C) { return On(C, [](UObject* N) { return Components(N); }); } },
+		{ TEXT("members"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return Members(N, Str(C, TEXT("component"))); }); } },
+		{ TEXT("text-set"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return SetText(N, Str(C, TEXT("target")), Str(C, TEXT("text"))); }); } },
+		{ TEXT("texts"), [](const FJsonObject& C) { return Since(C, TextsSince); } },
+		{ TEXT("watch"), [](const FJsonObject& C) -> FAnswer { return Watch(Str(C, TEXT("target")), Str(C, TEXT("prop"))); } },
+		{ TEXT("changes"), [](const FJsonObject& C) { return Since(C, ChangesSince); } },
+		{ TEXT("search"), [](const FJsonObject& C) -> FAnswer { return Search(Str(C, TEXT("value")), Flag(C, TEXT("next"))); } },
 	};
 
 	// protocol/commands.json 의 features
 	static const TCHAR* const Features[] = {
 		TEXT("rect"),
+		TEXT("nested"),
+		TEXT("keys"),
 	};
 
 	static TArray<FString> Caps()

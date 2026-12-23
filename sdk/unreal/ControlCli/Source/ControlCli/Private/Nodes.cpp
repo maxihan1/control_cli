@@ -212,6 +212,20 @@ namespace ControlCli
 		return {};
 	}
 
+	FJson SetText(UObject* N, const FString& Target, const FString& Text)
+	{
+		const FText T = FText::FromString(Text);
+		UTextRenderComponent* InWorld = N->IsA<AActor>() ? CastChecked<AActor>(N)->FindComponentByClass<UTextRenderComponent>() : nullptr;
+		if (UTextBlock* W = Cast<UTextBlock>(N)) W->SetText(T);
+		else if (URichTextBlock* R = Cast<URichTextBlock>(N)) R->SetText(T);
+		else if (InWorld) InWorld->SetText(T);
+		else if (TextOf(N) && !N->IsA<UComboBoxString>()) return Fail(FString::Printf(TEXT("%s 은 입력칸이라 type 으로 넣습니다"), *Target));
+		else return Fail(FString::Printf(TEXT("%s 에 글자 위젯(TextBlock · RichTextBlock)이 없습니다"), *Target));
+		FJson Reply = Ok();
+		Reply->SetStringField(TEXT("text"), *TextOf(N));
+		return Reply;
+	}
+
 	static bool TakesPress(const UObject* N)
 	{
 		if (const AActor* A = Cast<AActor>(N))
