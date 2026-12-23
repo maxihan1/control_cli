@@ -123,10 +123,10 @@ namespace ControlCli
 	// 지난 프레임에 떠 있던 글자. 비어 있으면 아직 훑지 않는다
 	static TOptional<TMap<FObjectKey, FString>> Shown;
 
-	static void See(const FTrail& Trail, TMap<FObjectKey, FString>& Now, bool bRecord)
+	static void See(const FTrail& Trail, TMap<FObjectKey, FString>& Now, bool bRecord, FLevels& Known)
 	{
 		UObject* N = Trail.Last();
-		if (const TOptional<FString> T = TextOf(N); T && !T->IsEmpty())
+		if (const TOptional<FString> T = TextOf(N); T && !T->IsEmpty() && !Now.Contains(FObjectKey(N)))
 		{
 			const FString* Before = Shown ? Shown->Find(FObjectKey(N)) : nullptr;
 			if (bRecord && (!Before || *Before != *T))
@@ -134,7 +134,7 @@ namespace ControlCli
 				FJson Item = MakeShared<FJsonObject>();
 				Item->SetStringField(TEXT("occurredAt"), Stamp());
 				Item->SetStringField(TEXT("text"), Mask(*T));
-				Item->SetStringField(TEXT("path"), PathOf(Trail, false));
+				Item->SetStringField(TEXT("path"), PathOf(Trail, false, &Known));
 				Texts.Add(Item);
 			}
 			Now.Add(FObjectKey(N), *T);
@@ -144,34 +144,21 @@ namespace ControlCli
 		{
 			FTrail Next = Trail;
 			Next.Add(K);
-			See(Next, Now, bRecord);
+			See(Next, Now, bRecord, Known);
 		}
-	}
-
-	static FTrail TrailOf(AActor* A)
-	{
-		FTrail Out;
-		for (; A; A = A->GetAttachParentActor()) Out.Insert(A, 0);
-		return Out;
 	}
 
 	// 위젯과 월드의 글자(TextRender · 떠 있는 UI)만 본다. Actor 를 다 훑으면 큰 맵에서 매 프레임 무겁다
 	static void ScanTexts(bool bRecord)
 	{
 		TMap<FObjectKey, FString> Now;
-		for (UObject* N : Roots(false)) if (N->IsA<UWidget>()) See({ N }, Now, bRecord);
-		for (TObjectIterator<USceneComponent> It; It; ++It)
+		FLevels Known;
+		for (UObject* N : Screens(false)) See({ N }, Now, bRecord, Known);
+		for (const FTrail& T : Boards()) See(T, Now, bRecord, Known);
+		for (TObjectIterator<UTextRenderComponent> It; It; ++It)
 		{
-			const UWidgetComponent* Board = Cast<UWidgetComponent>(*It);
-			if ((!Board && !It->IsA<UTextRenderComponent>()) || It->GetWorld() != GameWorld() || !It->IsRegistered() || !It->IsVisible() || !It->GetOwner()) continue;
-			FTrail Trail = TrailOf(It->GetOwner());
-			if (!IsActive(Trail)) continue;
-			if (Board)
-			{
-				if (!Board->GetUserWidgetObject()) continue;
-				Trail.Add(Board->GetUserWidgetObject());
-			}
-			See(Trail, Now, bRecord);
+			if (It->GetWorld() != GameWorld() || !It->IsRegistered() || !It->IsVisible()) continue;
+			if (const FTrail T = TrailOf(It->GetOwner()); T.Num() > 0) See(T, Now, bRecord, Known);
 		}
 		Shown = MoveTemp(Now);
 	}
@@ -191,6 +178,8 @@ namespace ControlCli
 		TWeakObjectPtr<UObject> Object;
 		TSharedPtr<FJsonValue> Value;
 		FString Seen;
+		// 없어진 것을 이때부터 다시 찾는다
+		double FindAt = 0;
 	};
 
 	static FFeed Changes(TEXT("changes"), 500);
@@ -203,15 +192,29 @@ namespace ControlCli
 		return Out;
 	}
 
-	// 등록할 때 찾은 것을 계속 읽는다. 없어지면(다시 만든 플레이어) 주소로 다시 찾는다
+	// 화면에서 뗀 위젯은 메모리에 한참 남는다. 그려지지 않으면 없어진 것으로 본다
+	static bool IsAlive(const UObject* X)
+	{
+		const UWidget* W = Cast<UWidget>(X);
+		return X && (!W || W->GetCachedWidget());
+	}
+
+	// 등록할 때 찾은 것을 계속 읽는다. 없어지면(다시 만든 플레이어 · HUD) 주소로 다시 찾는다
 	static FJson Read(FWatch& W)
 	{
 		if (W.Target.IsEmpty()) return GetStatic(W.Prop);
-		if (!W.Object.IsValid())
+		if (!IsAlive(W.Object.Get()))
 		{
-			const FFound F = Find(W.Target, false);
-			if (F.Trail.IsEmpty()) return Fail(F.Problem);
-			W.Object = F.Trail.Last();
+			const double Start = FPlatformTime::Seconds();
+			if (Start < W.FindAt) return Fail(FString());
+			TArray<FTrail> Found;
+			FString Problem;
+			FindAll(W.Target, false, Found, Problem);
+			// 큰 맵에서는 찾기가 한 프레임을 넘긴다. 든 시간의 20배를 쉬어 게임이 느려지지 않게 한다
+			const double End = FPlatformTime::Seconds();
+			W.FindAt = End + (End - Start) * 20;
+			if (Found.Num() != 1) return Fail(Problem);
+			W.Object = Found[0].Last();
 		}
 		return GetProp(W.Object.Get(), W.Prop);
 	}
@@ -220,6 +223,12 @@ namespace ControlCli
 	FJson Watch(const FString& Target, const FString& Prop)
 	{
 		FWatch W{ Target, Prop };
+		if (!Target.IsEmpty())
+		{
+			const FFound F = Find(Target, false);
+			if (F.Trail.IsEmpty()) return Fail(F.Problem);
+			W.Object = F.Trail.Last();
+		}
 		FJson R = Read(W);
 		if (!R->GetBoolField(TEXT("ok")) || Watches.ContainsByPredicate([&](const FWatch& X) { return X.Target == Target && X.Prop == Prop; })) return R;
 		W.Value = R->TryGetField(TEXT("value"));

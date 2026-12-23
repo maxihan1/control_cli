@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/WidgetComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/HitResult.h"
@@ -13,6 +14,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "SceneView.h"
+#include "UObject/UObjectIterator.h"
 #include "UnrealClient.h"
 #include "Widgets/SViewport.h"
 #include "Widgets/SWindow.h"
@@ -94,12 +96,46 @@ namespace ControlCli
 		for (const AActor* K : Attached) if (!K->IsHidden()) Bounds(K, Out);
 	}
 
+	// 위젯의 점들(왼쪽 위 0,0 · 오른쪽 아래 1,1)을 화면 자리로. 못 옮기면 비어 있다
+	static TArray<FVector2D> Spots(const UWidget* W, const TArray<FVector2f>& Parts, const UCameraComponent* Camera)
+	{
+		TArray<FVector2D> Out;
+		const TSharedPtr<SWidget> S = W->GetCachedWidget();
+		if (!S) return Out;
+		for (const FVector2f& P : Parts) Out.Add(FVector2D(W->GetCachedGeometry().GetAbsolutePositionAtCoordinates(P)));
+		const TSharedPtr<SWindow> Window = FSlateApplication::Get().FindWidgetWindow(S.ToSharedRef());
+		if (!Window || !Window->IsVirtualWindow())
+		{
+			for (FVector2D& P : Out) P = FromDesktop(P);
+			return Out;
+		}
+		// 월드에 놓인 UI(WidgetComponent)는 제 그림판에 따로 그려진다. 그림판의 자리를 월드로 옮겨 카메라로 비춘다
+		const UWidgetComponent* Board = nullptr;
+		for (TObjectIterator<UWidgetComponent> It; It && !Board; ++It) if (It->GetSlateWindow() == Window) Board = *It;
+		FSceneViewProjectionData View;
+		// ponytail: 원통으로 휜 판은 자리를 주지 않는다. 그런 게임이 오면 엔진의 GetCylinderHitLocation 을 거꾸로 푼다
+		if (!Board || Board->GetGeometryMode() != EWidgetGeometryMode::Plane || !ViewOf(Camera, View)) return {};
+		// 엔진은 월드 → 그림판만 준다. 1cm 떨어진 두 점을 넣어 보고 거꾸로 푼다
+		const FTransform& T = Board->GetComponentTransform();
+		FVector2D Zero, One;
+		Board->GetLocalHitLocation(T.GetLocation(), Zero);
+		Board->GetLocalHitLocation(T.TransformPosition(FVector(0, -1, -1)), One);
+		for (FVector2D& P : Out)
+		{
+			const FVector2D Cm = (P - Zero) / (One - Zero);
+			const TOptional<FVector2D> At = Project(View, T.TransformPosition(FVector(0, -Cm.X, -Cm.Y)));
+			if (!At) return {};
+			P = *At;
+		}
+		return Out;
+	}
+
 	TOptional<FVector2D> PointOf(const UObject* N, const UCameraComponent* Camera)
 	{
 		if (const UWidget* W = Cast<UWidget>(N))
 		{
-			if (!W->GetCachedWidget()) return {};
-			return FromDesktop(FVector2D(W->GetCachedGeometry().GetAbsolutePositionAtCoordinates(FVector2f(0.5f, 0.5f))));
+			const TArray<FVector2D> P = Spots(W, { FVector2f(0.5f, 0.5f) }, Camera);
+			return P.IsEmpty() ? TOptional<FVector2D>() : P[0];
 		}
 		FSceneViewProjectionData View;
 		if (!ViewOf(Camera, View)) return {};
@@ -114,10 +150,8 @@ namespace ControlCli
 		FBox2D Out(ForceInit);
 		if (const UWidget* W = Cast<UWidget>(N))
 		{
-			if (!W->GetCachedWidget()) return {};
-			const FGeometry& G = W->GetCachedGeometry();
-			for (const FVector2f& C : { FVector2f(0, 0), FVector2f(1, 0), FVector2f(0, 1), FVector2f(1, 1) }) Out += FromDesktop(FVector2D(G.GetAbsolutePositionAtCoordinates(C)));
-			return Out;
+			for (const FVector2D& P : Spots(W, { FVector2f(0, 0), FVector2f(1, 0), FVector2f(0, 1), FVector2f(1, 1) }, Camera)) Out += P;
+			return Out.bIsValid ? TOptional<FBox2D>(Out) : TOptional<FBox2D>();
 		}
 		FSceneViewProjectionData View;
 		TArray<FBox> Boxes;
@@ -153,7 +187,8 @@ namespace ControlCli
 		FSlateApplication& Slate = FSlateApplication::Get();
 		const FWidgetPath Path = Slate.LocateWindowUnderMouse(ToDesktop(At), Slate.GetInteractiveTopLevelWindows(), true);
 		TMap<const SWidget*, FTrail> Made;
-		for (UObject* N : Roots(false)) SlateOf({ N }, Made);
+		for (UObject* N : Screens(false)) SlateOf({ N }, Made);
+		for (const FTrail& T : Boards()) SlateOf(T, Made);
 		for (int32 i = Path.Widgets.Num() - 1; i >= 0; --i) if (const FTrail* T = Made.Find(&Path.Widgets[i].Widget.Get())) return *T;
 
 		FSceneViewProjectionData View;
@@ -162,9 +197,7 @@ namespace ControlCli
 		FSceneView::DeprojectScreenToWorld(FVector2D(At.X, ScreenSize().Y - At.Y), View.GetConstrainedViewRect(), View.ComputeViewProjectionMatrix().InverseFast(), From, Along);
 		FHitResult Hit;
 		if (!GameWorld()->LineTraceSingleByChannel(Hit, From, From + Along * HALF_WORLD_MAX, ECC_Visibility)) return {};
-		FTrail Out;
-		for (AActor* A = Hit.GetActor(); A; A = A->GetAttachParentActor()) Out.Insert(A, 0);
-		return Out.Num() > 0 && Roots(false).Contains(Out[0]) ? Out : FTrail();
+		return TrailOf(Hit.GetActor());
 	}
 
 	TSharedPtr<FJsonValue> Pair(int64 A, int64 B)

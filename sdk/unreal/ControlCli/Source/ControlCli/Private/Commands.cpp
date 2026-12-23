@@ -66,7 +66,8 @@ namespace ControlCli
 		const bool bAll = Flag(C, TEXT("inactive"));
 		if (!Problem.IsEmpty() || !FindAll(Str(C, TEXT("target")), bAll, Trails, Problem)) return Fail(Problem);
 		TArray<TSharedPtr<FJsonValue>> Found;
-		for (const FTrail& T : Trails) Found.Add(MakeShared<FJsonValueObject>(Describe(T, bAll, Camera, MakeShared<FJsonObject>())));
+		FLevels Known;
+		for (const FTrail& T : Trails) Found.Add(MakeShared<FJsonValueObject>(Describe(T, bAll, Camera, MakeShared<FJsonObject>(), &Known)));
 		FJson R = Ok();
 		R->SetArrayField(TEXT("found"), Found);
 		return R;

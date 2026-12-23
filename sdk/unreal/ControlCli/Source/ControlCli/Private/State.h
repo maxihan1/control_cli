@@ -8,6 +8,8 @@ namespace ControlCli
 	// 매 프레임 — 열리고 닫힌 레벨을 세고 알림을 남긴다. 게임이 스스로 바꾼 것도 센다
 	void TickLevels();
 	FJson Levels();
+	// 바탕 레벨 이름. 아직 없으면 빈 글자
+	FString ActiveLevel();
 	// 바로 답하고 레벨은 뒤에 열린다. 답의 loads · unloads 는 하기 전 수라 CLI 가 그보다 커질 때까지 기다린다
 	FJson LoadLevel(const FString& Name, const FString& Mode);
 	FJson UnloadLevel(const FString& Name);

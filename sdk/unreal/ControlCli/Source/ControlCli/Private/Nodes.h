@@ -19,10 +19,16 @@ namespace ControlCli
 	// 엔진 것이 아니라 게임이 만든 클래스인가
 	bool IsGameClass(const UClass* C);
 	FString NameOf(const UObject* N);
-	// bAll 이면 꺼진 것 · 숨은 것까지
+	// 화면에 붙은 UserWidget 들. bAll 이면 꺼진 것 · 숨은 것까지
+	TArray<UObject*> Screens(bool bAll);
+	// 화면에 붙은 것과 부모 없는 Actor
 	TArray<UObject*> Roots(bool bAll);
 	TArray<UObject*> Children(UObject* N, bool bAll);
 	bool IsActive(const FTrail& Trail);
+	// Actor 에서 거슬러 올라간 줄. 보이지 않거나 트리에 없는 Actor 면 비어 있다
+	FTrail TrailOf(AActor* A);
+	// 월드에 떠 있는 UI 하나하나의 줄. 큰 맵의 Actor 를 다 훑지 않는다
+	TArray<FTrail> Boards();
 	// 컴포넌트처럼 딸린 것 — 자신이 먼저다. components · @component · 칸 주소의 앞 단어가 여기서 찾는다
 	TArray<UObject*> PartsOf(UObject* N);
 	TOptional<FString> TextOf(const UObject* N);
@@ -31,8 +37,17 @@ namespace ControlCli
 	FString IdOf(const UObject* N);
 	FJson Dump();
 	FJson Layout(const FString& Target);
+	// 층(부모)마다 이름 → 그 이름의 형제들. 경로를 여럿 적을 때 함께 넘기면 같은 층을 한 번만 센다
+	struct FExactKeys : BaseKeyFuncs<TPair<FString, TArray<UObject*>>, FString>
+	{
+		static const FString& GetSetKey(const TPair<FString, TArray<UObject*>>& E) { return E.Key; }
+		static bool Matches(const FString& A, const FString& B) { return A.Equals(B, ESearchCase::CaseSensitive); }
+		static uint32 GetKeyHash(const FString& K) { return FCrc::StrCrc32(*K); }
+	};
+	using FLevels = TMap<const UObject*, TMap<FString, TArray<UObject*>, FDefaultSetAllocator, FExactKeys>>;
+
 	// find · find-all · find-at 답 한 칸을 Into 에 채운다
-	FJson Describe(const FTrail& Trail, bool bAll, const UCameraComponent* Camera, FJson Into);
+	FJson Describe(const FTrail& Trail, bool bAll, const UCameraComponent* Camera, FJson Into, FLevels* Known = nullptr);
 
 	// ── 주소(Select.cpp) — 규칙은 src/select.ts 와 같다 ──
 
@@ -48,7 +63,7 @@ namespace ControlCli
 	FFound Find(const FString& Target, bool bAll);
 	// 주소의 형식이 틀리면 Problem 을 채우고 false
 	bool FindAll(const FString& Target, bool bAll, TArray<FTrail>& Out, FString& Problem);
-	FString PathOf(const FTrail& Trail, bool bAll);
+	FString PathOf(const FTrail& Trail, bool bAll, FLevels* Known = nullptr);
 
 	// ── 화면 자리(View.cpp) — 화면 픽셀, 왼쪽 아래 0,0 ──
 

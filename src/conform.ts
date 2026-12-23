@@ -284,8 +284,10 @@ const stepsFor = (s: Sample): Step[] => [
     cmds: ['tree'],
     label: `tree 뿌리에 ${s.roots.join(' · ')}`,
     run: async (g) => {
-      const roots = (await g.tree()).tree.map((n) => n.name);
+      const t = await g.tree();
+      const roots = t.tree.map((n) => n.name);
       same('없는 뿌리', s.roots.filter((n) => !roots.includes(n)), []);
+      same('장면 이름', t.scene, 'Sample');
     },
   },
   {

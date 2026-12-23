@@ -37,16 +37,29 @@ namespace ControlCli
 	struct FSeeker
 	{
 		const FString& Want;
-		FString Target;
 		UObject* On;
+		// 주소. 값이 맞은 것이 있을 때만 부른다. 비면 static 이다
+		TFunctionRef<FString()> Target;
+		// 지금 훑는 딸린 것과 칸을 선언한 클래스
+		const UObject* Part = nullptr;
+		const UClass* Declared = nullptr;
 
-		void See(const FProperty* P, const void* At, const FString& Path, int32 Depth) const
+		// 클래스 이름을 앞 단어로 쓴다. 같은 클래스의 컴포넌트가 앞에 또 있으면 그것이 짚이니 컴포넌트 이름으로
+		FString Head() const
+		{
+			const FString Class = ClassNameOf(Declared);
+			FString Probe = Class + TEXT(".x");
+			return PartOf(On, Probe) == Part ? Class : Part->GetName();
+		}
+
+		// Path 는 앞 단어를 뺀 .칸[.칸…]
+		void See(const FProperty* P, const void* At, const FString& Path, int32 Depth)
 		{
 			if (Hits->Num() >= MaxHits) return;
 			if (P->IsA<FNumericProperty>() || P->IsA<FEnumProperty>() || P->IsA<FStrProperty>() || P->IsA<FNameProperty>() || P->IsA<FTextProperty>())
 			{
 				const TSharedPtr<FJsonValue> V = ToJson(P, At);
-				if (Same(V, Want)) Hits->Add({ Target, Path, On, V });
+				if (Same(V, Want)) Hits->Add({ Target(), Head() + Path, On, V });
 				return;
 			}
 			if (Depth >= MaxDepth) return;
@@ -61,11 +74,10 @@ namespace ControlCli
 				int32 Left = MaxElements;
 				for (FScriptMapHelper::FIterator It(H); It && Left-- > 0; ++It)
 				{
-					const TSharedPtr<FJsonValue> K = ToJson(M->KeyProp, H.GetKeyPtr(It));
-					const FString Key = K->AsString();
+					const FString Key = KeyText(M, H.GetKeyPtr(It));
 					// 주소로 못 적는 키는 건너뛴다
 					if (Key.Contains(TEXT("\""))) continue;
-					const TCHAR* Quote = K->Type == EJson::Number ? TEXT("") : TEXT("\"");
+					const TCHAR* Quote = Key.IsNumeric() ? TEXT("") : TEXT("\"");
 					See(M->ValueProp, H.GetValuePtr(It), FString::Printf(TEXT("%s[%s%s%s]"), *Path, Quote, *Key, Quote), Depth + 1);
 				}
 			}
@@ -78,36 +90,53 @@ namespace ControlCli
 			}
 		}
 
-		void Fields(const UStruct* S, const void* Container, const FString& Path, int32 Depth) const
+		// get 이 읽는 값(Getter 가 있으면 그것)으로 본다. 고정 길이 배열은 원소마다
+		void Field(const FProperty* P, const void* Container, const FString& Path, int32 Depth)
 		{
-			for (TFieldIterator<FProperty> It(S); It; ++It) See(*It, It->ContainerPtrToValuePtr<void>(Container), Path + TEXT(".") + It->GetAuthoredName(), Depth);
+			const FString Mine = Path + TEXT(".") + P->GetAuthoredName();
+			P->PerformOperationWithGetter(const_cast<void*>(Container), nullptr, [&](const void* At)
+			{
+				if (P->ArrayDim == 1) See(P, At, Mine, Depth);
+				else for (int32 i = 0; i < FMath::Min(P->ArrayDim, MaxElements); ++i) See(P, static_cast<const uint8*>(At) + i * P->GetElementSize(), FString::Printf(TEXT("%s[%d]"), *Mine, i), Depth + 1);
+			});
 		}
 
-		// 게임이 선언한 칸만. Path 가 비면 클래스 이름을 앞 단어로 쓴다
-		void Object(const UObject* O, const FString& Path, int32 Depth) const
+		void Fields(const UStruct* S, const void* Container, const FString& Path, int32 Depth)
+		{
+			for (TFieldIterator<FProperty> It(S); It; ++It) Field(*It, Container, Path, Depth);
+		}
+
+		// 게임이 선언한 칸만
+		void Object(const UObject* O, const FString& Path, int32 Depth)
 		{
 			for (const UClass* C = O->GetClass(); C; C = C->GetSuperClass())
 			{
 				if (!IsGameClass(C)) continue;
-				for (TFieldIterator<FProperty> It(C, EFieldIteratorFlags::ExcludeSuper); It; ++It) See(*It, It->ContainerPtrToValuePtr<void>(O), (Path.IsEmpty() ? ClassNameOf(C) : Path) + TEXT(".") + It->GetAuthoredName(), Depth);
+				if (Depth == 0)
+				{
+					Part = O;
+					Declared = C;
+				}
+				for (TFieldIterator<FProperty> It(C, EFieldIteratorFlags::ExcludeSuper); It; ++It) Field(*It, O, Path, Depth);
 			}
 		}
 	};
 
-	static void Scan(const FTrail& Trail, const FString& Want)
+	static void Scan(const FTrail& Trail, const FString& Want, FLevels& Known)
 	{
 		UObject* N = Trail.Last();
-		const TArray<UObject*> Parts = PartsOf(N);
-		if (Parts.ContainsByPredicate([](const UObject* P) { return IsGameClass(P->GetClass()); }))
+		FString Path;
+		const auto Target = [&]
 		{
-			const FSeeker S{ Want, PathOf(Trail, false), N };
-			for (const UObject* P : Parts) S.Object(P, FString(), 0);
-		}
+			if (Path.IsEmpty()) Path = PathOf(Trail, false, &Known);
+			return Path;
+		};
+		for (const UObject* P : PartsOf(N)) FSeeker{ Want, N, Target }.Object(P, FString(), 0);
 		for (UObject* K : Children(N, false))
 		{
 			FTrail Next = Trail;
 			Next.Add(K);
-			Scan(Next, Want);
+			Scan(Next, Want, Known);
 		}
 	}
 
@@ -129,12 +158,13 @@ namespace ControlCli
 		else
 		{
 			Hits.Emplace();
-			for (UObject* N : Roots(false)) Scan({ N }, Value);
+			FLevels Known;
+			for (UObject* N : Roots(false)) Scan({ N }, Value, Known);
 			// 트리에 안 나오는 게임 인스턴스 · 컨트롤러 · 서브시스템은 static 주소로
 			for (UObject* X : Singles())
 			{
 				const AActor* A = Cast<AActor>(X);
-				if (!A || A->IsHidden()) FSeeker{ Value, FString(), X }.Object(X, FString(), 0);
+				if (!A || A->IsHidden()) FSeeker{ Value, X, [] { return FString(); } }.Object(X, FString(), 0);
 			}
 		}
 		TArray<TSharedPtr<FJsonValue>> Found;

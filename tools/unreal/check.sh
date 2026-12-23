@@ -1,5 +1,5 @@
 #!/bin/bash
-# 표준 화면(sample-unreal)에 SDK 를 넣어 이 컴퓨터에서 빌드하고 띄워 conform 을 돌린다
+# 표준 화면(sample-unreal)에 SDK 를 넣어 이 컴퓨터에서 빌드하고 띄워 conform 과 edges.mjs(Unreal 만의 경우)를 돌린다
 #
 #   tools/unreal/check.sh             에디터 바이너리로 바로 띄운다(빠르다)
 #   tools/unreal/check.sh --package   macOS 앱으로 패키징해 띄운다
@@ -35,7 +35,9 @@ if [ "${1:-}" = --package ]; then
   quiet package "$UE/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$PROJECT" -nop4 -utf8output -unattended -platform=Mac -clientconfig=Development -build -cook -stage -pak -package -archive -archivedirectory="$WORK/out"
   APP=(--app "$WORK/out/Mac/ControlCliSample.app")
 else
-  "$UE/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PROJECT" -game -windowed -ResX=540 -ResY=800 -unattended -nosplash > /dev/null 2>&1 &
+  # 게임이 죽으면 엔진이 로그(컴퓨터 이름 · 경로가 든다)를 Epic 으로 보낸다. 시험이라 끈다
+  "$UE/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PROJECT" -game -windowed -ResX=540 -ResY=800 -unattended -nosplash \
+    "-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False" > /dev/null 2>&1 &
   GAME_PID=$!
   for _ in $(seq 1 200); do nc -z 127.0.0.1 13100 2>/dev/null && break; sleep 0.3; done
   [ "${1:-}" = --run ] && { echo "$GAME_PID"; exit 0; }
@@ -45,5 +47,6 @@ fi
 cd "$WORK"
 node "$CLI" -s=unreal open --pc ${APP[@]+"${APP[@]}"} > /dev/null
 STATUS=0; node "$CLI" -s=unreal conform || STATUS=$?
+node --test --test-reporter=spec "$ROOT/tools/unreal/edges.mjs" || STATUS=$?
 node "$CLI" -s=unreal close > /dev/null
 exit $STATUS

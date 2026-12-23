@@ -6,6 +6,7 @@
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/CheckBox.h"
+#include "Components/ChildActorComponent.h"
 #include "Components/ComboBoxKey.h"
 #include "Components/ComboBoxString.h"
 #include "Components/EditableText.h"
@@ -34,6 +35,7 @@
 #include "GameFramework/Info.h"
 #include "Interfaces/IPluginManager.h"
 #include "Modules/ModuleManager.h"
+#include "State.h"
 #include "UObject/ObjectKey.h"
 #include "UObject/UObjectIterator.h"
 #include "Widgets/SViewport.h"
@@ -121,9 +123,20 @@ namespace ControlCli
 
 	static bool IsShown(const UObject* Parent, const UObject* N)
 	{
-		if (const AActor* A = Cast<AActor>(N)) return !A->IsHidden();
+		if (const AActor* A = Cast<AActor>(N))
+		{
+			// 붙은 부모가 숨어도 보인다. ChildActorComponent 가 만든 것만 부모를 따라 숨는다
+			const UChildActorComponent* Maker = A->GetParentComponent();
+			return !A->IsHidden() && (!Maker || Maker->ShouldRender());
+		}
 		const auto Shown = [](const UWidget* W) { return W->GetVisibility() != ESlateVisibility::Collapsed && W->GetVisibility() != ESlateVisibility::Hidden; };
 		if (!Shown(CastChecked<UWidget>(N))) return false;
+		// 월드에 떠 있는 UI 는 그 컴포넌트가 숨으면 안 보인다
+		if (const AActor* Holder = Cast<AActor>(Parent))
+		{
+			TInlineComponentArray<UWidgetComponent*> All(Holder);
+			return All.ContainsByPredicate([N](const UWidgetComponent* C) { return C->GetUserWidgetObject() == N && C->IsVisible(); });
+		}
 		// 주소에 안 나오는 뿌리 패널이 숨었으면 그 위젯도 숨은 것이다
 		if (const UUserWidget* U = Cast<UUserWidget>(N)) if (const UPanelWidget* P = RootPanel(U)) if (!Shown(P)) return false;
 		// 탭 묶음은 지금 탭만 그린다
@@ -136,25 +149,59 @@ namespace ControlCli
 	// ponytail: 엔진 플러그인의 Actor 를 게임이 BP 로 감싸지 않고 실행 중에 바로 띄우면 안 보인다. 그런 게임이 오면 가른다
 	static bool IsHousekeeping(const AActor* A)
 	{
-		if (IsGameClass(A->GetClass())) return false;
-		const FString Class = A->GetClass()->GetPathName();
-		if (Class.StartsWith(TEXT("/Script/Engine."))) return A->IsA<AInfo>() || A->IsA<AController>() || A->IsA<APlayerCameraManager>() || A->IsA<AHUD>() || A->IsA<ABrush>() || A->GetFName() == TEXT("ChaosDebugDrawActor");
-		return !A->HasAnyFlags(RF_WasLoaded) || Class.StartsWith(TEXT("/Script/NavigationSystem."));
+		// 클래스마다 한 번만 정한다. Actor 마다 클래스 이름을 글자로 만들면 큰 맵에서 매 명령이 느려진다
+		enum class EShow { Always, Never, IfPlaced };
+		static TMap<FObjectKey, EShow> Known;
+		static const FName Chaos = TEXT("ChaosDebugDrawActor");
+		const UClass* Class = A->GetClass();
+		EShow* Show = Known.Find(FObjectKey(Class));
+		if (!Show)
+		{
+			const FString Path = Class->GetPathName();
+			Show = &Known.Add(FObjectKey(Class), EShow::IfPlaced);
+			if (IsGameClass(Class)) *Show = EShow::Always;
+			else if (Path.StartsWith(TEXT("/Script/NavigationSystem."))) *Show = EShow::Never;
+			else if (Path.StartsWith(TEXT("/Script/Engine."))) *Show = A->IsA<AInfo>() || A->IsA<AController>() || A->IsA<APlayerCameraManager>() || A->IsA<AHUD>() || A->IsA<ABrush>() ? EShow::Never : EShow::Always;
+		}
+		return *Show == EShow::Never || (*Show == EShow::IfPlaced && !A->HasAnyFlags(RF_WasLoaded)) || A->GetFName() == Chaos;
+	}
+
+	static bool IsSkipped(const AActor* A, bool bAll)
+	{
+		return IsHousekeeping(A) || (!bAll && !IsShown(nullptr, A));
+	}
+
+	// 트리에 안 나오는 Actor 면 거기 붙은 것을 대신 올린다. 숨은 상자에 붙은 문도 화면에는 보인다
+	static void AddActor(AActor* A, bool bAll, TArray<UObject*>& Out)
+	{
+		if (!IsSkipped(A, bAll))
+		{
+			Out.Add(A);
+			return;
+		}
+		TArray<AActor*> Attached;
+		A->GetAttachedActors(Attached);
+		for (AActor* K : Attached) AddActor(K, bAll, Out);
+	}
+
+	TArray<UObject*> Screens(bool bAll)
+	{
+		TArray<UObject*> Out;
+		if (GEngine->GameViewport) if (const TSharedPtr<SViewport> V = GEngine->GameViewport->GetGameViewportWidget()) Hosted(V.ToSharedRef(), Out);
+		if (!bAll) Out.RemoveAll([](const UObject* N) { return !IsShown(nullptr, N); });
+		return Out;
 	}
 
 	TArray<UObject*> Roots(bool bAll)
 	{
-		TArray<UObject*> Out;
-		if (GEngine->GameViewport) if (const TSharedPtr<SViewport> V = GEngine->GameViewport->GetGameViewportWidget()) Hosted(V.ToSharedRef(), Out);
-		if (UWorld* W = GameWorld())
+		TArray<UObject*> Out = Screens(bAll);
+		const UWorld* W = GameWorld();
+		if (!W) return Out;
+		for (const ULevel* L : W->GetLevels())
 		{
-			for (const ULevel* L : W->GetLevels())
-			{
-				if (!L || !L->bIsVisible) continue;
-				for (AActor* A : L->Actors) if (IsValid(A) && !A->GetAttachParentActor() && !IsHousekeeping(A)) Out.Add(A);
-			}
+			if (!L || !L->bIsVisible) continue;
+			for (AActor* A : L->Actors) if (IsValid(A) && !A->GetAttachParentActor()) AddActor(A, bAll, Out);
 		}
-		if (!bAll) Out.RemoveAll([](const UObject* N) { return !IsShown(nullptr, N); });
 		return Out;
 	}
 
@@ -165,7 +212,7 @@ namespace ControlCli
 		{
 			TArray<AActor*> Attached;
 			A->GetAttachedActors(Attached);
-			Out.Append(Attached);
+			for (AActor* K : Attached) AddActor(K, bAll, Out);
 			// 월드에 떠 있는 UI
 			TInlineComponentArray<UWidgetComponent*> Boards(A);
 			for (const UWidgetComponent* C : Boards) Out.Add(C->GetUserWidgetObject());
@@ -183,10 +230,37 @@ namespace ControlCli
 		return Out;
 	}
 
+	// 위의 Actor 가 숨은 것은 아래 Actor 와 상관없다. 마지막 Actor 부터 본다
 	bool IsActive(const FTrail& Trail)
 	{
-		for (int32 i = 0; i < Trail.Num(); ++i) if (!IsShown(i > 0 ? Trail[i - 1] : nullptr, Trail[i])) return false;
+		for (int32 i = Trail.Num() - 1; i >= 0; --i)
+		{
+			if (!IsShown(i > 0 ? Trail[i - 1] : nullptr, Trail[i])) return false;
+			if (Trail[i]->IsA<AActor>()) return true;
+		}
 		return true;
+	}
+
+	FTrail TrailOf(AActor* A)
+	{
+		FTrail Out;
+		if (!A || IsSkipped(A, false)) return Out;
+		for (; A; A = A->GetAttachParentActor()) if (!IsSkipped(A, false)) Out.Insert(A, 0);
+		return Out;
+	}
+
+	TArray<FTrail> Boards()
+	{
+		TArray<FTrail> Out;
+		for (TObjectIterator<UWidgetComponent> It; It; ++It)
+		{
+			if (It->GetWorld() != GameWorld() || !It->IsRegistered() || !It->GetUserWidgetObject()) continue;
+			FTrail T = TrailOf(It->GetOwner());
+			if (T.IsEmpty() || !IsShown(T.Last(), It->GetUserWidgetObject())) continue;
+			T.Add(It->GetUserWidgetObject());
+			Out.Add(MoveTemp(T));
+		}
+		return Out;
 	}
 
 	TArray<UObject*> PartsOf(UObject* N)
@@ -255,6 +329,8 @@ namespace ControlCli
 		const UWidget* W = Cast<UWidget>(N);
 		if (!W) return true;
 		if (!W->GetIsEnabled() || W->GetVisibility() == ESlateVisibility::HitTestInvisible) return false;
+		// 위의 것이 꺼졌거나 누름을 안 받으면 엔진이 여기까지 안 보낸다
+		for (TSharedPtr<SWidget> S = W->GetCachedWidget(); S; S = S->GetParentWidget()) if (!S->IsEnabled() || !S->GetVisibility().AreChildrenHitTestVisible()) return false;
 		if (const UEditableTextBox* T = Cast<UEditableTextBox>(N)) return !T->GetIsReadOnly();
 		if (const UEditableText* T = Cast<UEditableText>(N)) return !T->GetIsReadOnly();
 		if (const UMultiLineEditableTextBox* T = Cast<UMultiLineEditableTextBox>(N)) return !T->GetIsReadOnly();
@@ -323,6 +399,7 @@ namespace ControlCli
 	FJson Dump()
 	{
 		FJson R = Ok();
+		R->SetStringField(TEXT("scene"), ActiveLevel());
 		R->SetField(TEXT("screen"), Pair(ScreenSize().X, ScreenSize().Y));
 		TArray<TSharedPtr<FJsonValue>> Tree;
 		for (UObject* N : Roots(false)) Tree.Add(MakeShared<FJsonValueObject>(DumpNode(N, 1)));
@@ -330,10 +407,10 @@ namespace ControlCli
 		return R;
 	}
 
-	FJson Describe(const FTrail& Trail, bool bAll, const UCameraComponent* Camera, FJson R)
+	FJson Describe(const FTrail& Trail, bool bAll, const UCameraComponent* Camera, FJson R, FLevels* Known)
 	{
 		UObject* N = Trail.Last();
-		R->SetStringField(TEXT("path"), PathOf(Trail, bAll));
+		R->SetStringField(TEXT("path"), PathOf(Trail, bAll, Known));
 		const bool bPress = TakesPress(N);
 		TOptional<FString> Text = TextOf(N);
 		if (!Text && bPress) Text = LabelOf(N);
@@ -386,12 +463,13 @@ namespace ControlCli
 		FSlateApplication::Get().GetSafeZoneSize(Cut, Size);
 		const FBox2D Safe(FVector2D(Cut.Left, Cut.Bottom), FVector2D(Size.X - Cut.Right, Size.Y - Cut.Top));
 		TArray<TSharedPtr<FJsonValue>> Problems;
-		const auto Problem = [&Problems](const TCHAR* Kind, const FTrail& T)
+		FLevels Known;
+		const auto Problem = [&](const TCHAR* Kind, const FTrail& T)
 		{
 			FJson P = MakeShared<FJsonObject>();
 			P->SetStringField(TEXT("kind"), Kind);
 			P->SetStringField(TEXT("name"), NameOf(T.Last()));
-			P->SetStringField(TEXT("path"), PathOf(T, false));
+			P->SetStringField(TEXT("path"), PathOf(T, false, &Known));
 			Problems.Add(MakeShared<FJsonValueObject>(P));
 			return P;
 		};
@@ -406,7 +484,7 @@ namespace ControlCli
 				if (A.Contains(B.Last()) || B.Contains(A.Last()) || !BoxA.ExpandBy(-1).Intersect(BoxB)) continue;
 				FJson P = Problem(TEXT("overlap"), A);
 				P->SetStringField(TEXT("other"), NameOf(B.Last()));
-				P->SetStringField(TEXT("otherPath"), PathOf(B, false));
+				P->SetStringField(TEXT("otherPath"), PathOf(B, false, &Known));
 			}
 		}
 		FJson R = Ok();

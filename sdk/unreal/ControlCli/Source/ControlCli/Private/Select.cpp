@@ -227,17 +227,24 @@ namespace ControlCli
 	}
 
 	// 같은 이름의 형제가 있으면 [순번]을 붙인다
-	FString PathOf(const FTrail& Trail, bool bAll)
+	FString PathOf(const FTrail& Trail, bool bAll, FLevels* Known)
 	{
-		TArray<UObject*> Level = Roots(bAll);
+		FLevels Own;
+		FLevels& Levels = Known ? *Known : Own;
 		FString Out;
+		UObject* Up = nullptr;
 		for (UObject* N : Trail)
 		{
+			if (!Levels.Contains(Up))
+			{
+				auto& Level = Levels.Add(Up);
+				for (UObject* X : Up ? Children(Up, bAll) : Roots(bAll)) Level.FindOrAdd(NameOf(X)).Add(X);
+			}
 			const FString Name = NameOf(N);
-			Level = Level.FilterByPredicate([&Name](const UObject* X) { return NameOf(X).Equals(Name, ESearchCase::CaseSensitive); });
+			const TArray<UObject*>* Twins = Levels[Up].Find(Name);
 			Out += TEXT("/") + Name;
-			if (Level.Num() > 1) Out += FString::Printf(TEXT("[%d]"), Level.IndexOfByKey(N));
-			Level = Children(N, bAll);
+			if (Twins && Twins->Num() > 1) Out += FString::Printf(TEXT("[%d]"), Twins->IndexOfByKey(N));
+			Up = N;
 		}
 		return Out;
 	}

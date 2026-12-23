@@ -100,6 +100,12 @@ namespace ControlCli
 		return R;
 	}
 
+	FString ActiveLevel()
+	{
+		const TArray<FOpenLevel> Now = OpenNow();
+		return Now.IsEmpty() ? FString() : Now[0].Name;
+	}
+
 	// 짧은 이름(Shop)이나 전체 이름(/Game/Maps/Shop) → 전체 이름
 	static bool PackageOf(const FString& Name, FString& Out, FString& Problem)
 	{
