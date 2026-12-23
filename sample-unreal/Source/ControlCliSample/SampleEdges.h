@@ -114,6 +114,19 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Body;
 };
 
+// 화면 공간에 그리는 머리 위 UI
+UCLASS()
+class AEdgeTag : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AEdgeTag();
+
+private:
+	UPROPERTY() TObjectPtr<UWidgetComponent> Ui;
+};
+
 // 캐릭터 뒤에 놓여 누름을 받는 물건
 UCLASS()
 class AEdgeItem : public AStaticMeshActor
@@ -172,7 +185,7 @@ public:
 	UFUNCTION() static void Clear(const UObject* WorldContextObject);
 	UFUNCTION() static void NewHud(const UObject* WorldContextObject, int32 Hp);
 	UFUNCTION() static void Crowd(const UObject* WorldContextObject, int32 Count);
-	// 캐릭터 · 물건 · 벽을 한 줄로 세운다. 화면에서는 가운데가 모두 겹친다
+	// 캐릭터 · 물건 · 벽을 한 줄로 세우고 그 옆에 머리 위 UI 를 띄운다. 화면에서는 앞의 셋의 가운데가 모두 겹친다
 	UFUNCTION() static void Stage(const UObject* WorldContextObject);
 	UFUNCTION() static void Page(const UObject* WorldContextObject, bool bCover);
 	// Blueprint 가 빈 참조를 읽었을 때 · 0 으로 나눴을 때, 그리고 오류가 아닌 경고

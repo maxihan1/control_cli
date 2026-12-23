@@ -35,6 +35,8 @@ export interface FakeNode extends Node {
   active?: false;
   /** 누름이 지나가 뒤의 것에 닿는다 — 충돌 설정을 안 바꾼 Unreal 캐릭터 흉내 */
   passes?: boolean;
+  /** 충돌이 없어 find-at 에 안 걸린다 */
+  ghost?: boolean;
   /** 화면 가운데(Camera.main) · 카메라 이름별 자리 */
   at?: [number, number];
   atBy?: Record<string, [number, number]>;
@@ -265,7 +267,7 @@ export class FakeGame {
     const all = select(steps('//*'), this.view(false)).trails.filter((t) => {
       const n = t[t.length - 1];
       const at = camera ? n.atBy?.[camera] : n.at;
-      return at?.[0] === x && at?.[1] === y;
+      return !n.ghost && at?.[0] === x && at?.[1] === y;
     });
     const stop = all.findIndex((t) => !t[t.length - 1].passes);
     return stop < 0 ? all : all.slice(0, stop + 1);
@@ -386,7 +388,9 @@ export class FakeGame {
         }
       case 'find-at': {
         const [hit, ...under] = this.hits(c.x, c.y, c.camera as string | undefined);
-        return hit ? { ok: true, found: true, ...this.found(hit, false, c.camera as string | undefined), ...(under.length ? { under: under.map((t) => pathOf(t, this.view(false))) } : {}) } : { ok: true, found: false };
+        if (!hit) return { ok: true, found: false };
+        const last = under.at(-1) ?? hit;
+        return { ok: true, found: true, ...this.found(hit, false, c.camera as string | undefined), ...(under.length ? { under: under.map((t) => pathOf(t, this.view(false))) } : {}), ...(last[last.length - 1].passes ? { passes: true } : {}) };
       }
       case 'components':
         if (!f.node) return { ok: false, error: f.missing };

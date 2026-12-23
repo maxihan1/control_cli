@@ -629,7 +629,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
       if (args.length !== 2 || !Number.isFinite(x) || !Number.isFinite(y)) throw new Error('find-at <x> <y> [--camera <주소>] 꼴이어야 합니다');
       // 좌표는 살펴볼 때만 — tap 처럼 Ran 줄 없이 맞은 것의 주소를 준다.
       const hit = await game.findAt(x, y, flags('camera').o);
-      const through = hit?.under ? `(누르면 지나가 ${hit.under.at(-1)} 에 닿습니다)` : '';
+      const through = hit?.passes ? '(누르면 지나가고, 뒤에 막는 것이 없습니다)' : hit?.under ? `(누르면 지나가 ${hit.under.at(-1)} 에 닿습니다)` : '';
       return hit ? `- 좌표 (${x}, ${y}) 의 맨 위: ${hit.path}${through} — 케이스에는 주소로 씁니다` : `- 좌표 (${x}, ${y}) 에 맞는 것이 없습니다`;
     }
     case 'parent': {

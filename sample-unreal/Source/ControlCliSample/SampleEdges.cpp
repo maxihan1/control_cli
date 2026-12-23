@@ -176,6 +176,13 @@ TSharedRef<SWidget> UEdgePage::RebuildWidget()
 		UScrollBox* Lines = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("Lines"));
 		for (int32 i = 0; i < 30; ++i) Lines->AddChild(TextButton(WidgetTree, FString::Printf(TEXT("Line%d"), i), FString::Printf(TEXT("line %d"), i)));
 		Place(Root, Lines, 20, 300, 250, 150);
+
+		// 펼친 줄이 목록 밖으로 나가는 콤보박스
+		UComboBoxString* Nested = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("Nested"));
+		for (const TCHAR* O : { TEXT("On"), TEXT("Off") }) Nested->AddOption(O);
+		UScrollBox* Settings = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("Settings"));
+		Settings->AddChild(Nested);
+		Place(Root, Settings, 300, 300, 200, 30);
 	}
 	return Super::RebuildWidget();
 }
@@ -211,6 +218,15 @@ AEdgeHero::AEdgeHero()
 	Body->SetupAttachment(RootComponent);
 	Body->SetCollisionProfileName(TEXT("CharacterMesh"));
 	Body->SetRelativeScale3D(FVector(0.6f, 0.6f, 1.5f));
+}
+
+AEdgeTag::AEdgeTag()
+{
+	Ui = CreateDefaultSubobject<UWidgetComponent>(TEXT("Ui"));
+	RootComponent = Ui;
+	Ui->SetWidgetSpace(EWidgetSpace::Screen);
+	Ui->SetDrawSize(FVector2D(300, 150));
+	Ui->SetWidgetClass(UEdgeSign::StaticClass());
 }
 
 AEdgeItem::AEdgeItem()
@@ -263,6 +279,7 @@ void AEdge::Clear(const UObject* WorldContextObject)
 	for (TActorIterator<AEdgeOne> It(World); It; ++It) It->Destroy();
 	for (TActorIterator<AEdgeHero> It(World); It; ++It) It->Destroy();
 	for (TActorIterator<AEdgeItem> It(World); It; ++It) It->Destroy();
+	for (TActorIterator<AEdgeTag> It(World); It; ++It) It->Destroy();
 	for (UUserWidget* W : TArray<UUserWidget*>{ Hud.Get(), ::Page.Get(), Cover.Get() }) if (W) W->RemoveFromParent();
 	Hud = nullptr;
 	::Page = nullptr;
@@ -295,6 +312,7 @@ void AEdge::Stage(const UObject* WorldContextObject)
 	Wall->GetStaticMeshComponent()->SetStaticMesh(Cube());
 	Wall->SetActorScale3D(FVector(0.1f, 3, 3));
 	Wall->Tags.Add(TEXT("Wall"));
+	World->SpawnActor<AEdgeTag>(FVector(1500, 0, -53), FRotator::ZeroRotator);
 }
 
 void AEdge::Page(const UObject* WorldContextObject, bool bCover)

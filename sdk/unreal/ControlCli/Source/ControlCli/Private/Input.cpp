@@ -106,35 +106,17 @@ namespace ControlCli
 		else Fingers.Add(i, P);
 	}
 
-	// 뒤에 있던 게임 창을 누르기 전에 앞으로 꺼낸다. macOS 에서는 단추를 뗄 때 창이 앞으로 나오면서 엔진이 방금 펼친 목록 · 메뉴를 닫기 때문이다.
-	// 앞에 왔다는 알림이 두 번에 나눠 와서 온 뒤로도 0.1초를 더 둔다. 1초 안에 안 오면(화면이 잠김) 다음부터는 다시 올 때까지 기다리지 않는다
-	struct FComing
+	// 누르고 2프레임 · 떼고 2프레임 — 게임이 누름과 뗌을 다른 프레임에 본다. 움직이는 것을 맞히게 창이 나온 뒤에 자리를 센다
+	static FScript Tap(FJsonObject C)
 	{
-		double Asked = 0;
-		double Came = 0;
-
-		bool Waits()
-		{
-			static bool bGaveUp = false;
-			const double Now = FPlatformTime::Seconds();
-			const bool bFront = InFront(Asked == 0);
-			if (bFront) bGaveUp = false;
-			if (Asked == 0)
-			{
-				if (bFront || bGaveUp) return false;
-				Asked = Now;
-			}
-			if (!bFront) Came = 0;
-			else if (Came == 0) Came = Now;
-			bGaveUp = !bFront && Now - Asked >= 1;
-			return Now - Asked < 1 && (Came == 0 || Now - Came < 0.1);
-		}
-	};
-
-	// 누르고 2프레임 · 떼고 2프레임 — 게임이 누름과 뗌을 다른 프레임에 본다
-	static FScript Tap(int32 i, FVector2D P, int32 Count, double Interval)
-	{
-		for (FComing C; C.Waits();) co_await Frames(1);
+		for (FComing F; F.Waits();) co_await Frames(1);
+		FVector2D P;
+		FString Problem;
+		if (!Where(C, P, Problem)) co_return Fail(Problem);
+		const int32 i = FreeFinger();
+		if (i == INDEX_NONE) co_return Fail(AllDown);
+		const int32 Count = int32(Num(C, TEXT("count"), 1));
+		const double Interval = FMath::Max(Num(C, TEXT("interval"), 0.1), 0);
 		for (int32 k = 0; k < Count; ++k)
 		{
 			Touch(i, ETouch::Down, P);
@@ -180,6 +162,7 @@ namespace ControlCli
 	FAnswer Gesture(const FJsonObject& C)
 	{
 		const FString Cmd = Str(C, TEXT("cmd"));
+		if (Cmd == TEXT("click") || Cmd == TEXT("tap")) return Tap(C);
 		TArray<FVector2D> Points;
 		FString Problem;
 		if (Cmd == TEXT("swipe"))
@@ -206,8 +189,7 @@ namespace ControlCli
 		const int32 i = FreeFinger();
 		if (i == INDEX_NONE) return Fail(AllDown);
 		if (Cmd == TEXT("long-press")) return Hold(i, Points[0], FMath::Max(Num(C, TEXT("duration"), 1), 0));
-		if (Points.Num() > 1) return Path(i, Points, FMath::Max(Num(C, TEXT("duration"), 0), 0));
-		return Tap(i, Points[0], int32(Num(C, TEXT("count"), 1)), FMath::Max(Num(C, TEXT("interval"), 0.1), 0));
+		return Path(i, Points, FMath::Max(Num(C, TEXT("duration"), 0), 0));
 	}
 
 	static FScript Settle(FJson Reply)

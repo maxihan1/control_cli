@@ -500,16 +500,18 @@ namespace ControlCli
 			if (F.Trail.IsEmpty()) return Fail(F.Problem);
 			AllUnder(F.Trail, All);
 		}
+		const FVector2D Size(ScreenSize());
 		TArray<TPair<FTrail, FBox2D>> Items;
 		FDrawn Drawn;
 		for (const FTrail& T : All)
 		{
 			const UWidget* W = Cast<UWidget>(T.Last());
 			if (!W || !TakesPress(W) || !IsEnabled(W)) continue;
+			// 화면 가장자리에 걸친 것은 화면 안에 남은 부분의 가운데를 본다
 			const TOptional<FBox2D> B = SeenOf(W);
-			if (B && WidgetAt(B->GetCenter(), Drawn).Contains(W)) Items.Add({ T, *B });
+			const FBox2D In = B ? B->Overlap(FBox2D(FVector2D::ZeroVector, Size)) : FBox2D(ForceInit);
+			if (In.bIsValid && In.GetArea() > 0 && WidgetAt(In.GetCenter(), Drawn).Contains(W)) Items.Add({ T, *B });
 		}
-		const FVector2D Size(ScreenSize());
 		FMargin Cut;
 		FSlateApplication::Get().GetSafeZoneSize(Cut, Size);
 		const FBox2D Safe(FVector2D(Cut.Left, Cut.Bottom), FVector2D(Size.X - Cut.Right, Size.Y - Cut.Top));

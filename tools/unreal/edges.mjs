@@ -229,6 +229,53 @@ test('충돌 설정을 안 바꾼 캐릭터도, 그 캐릭터 뒤의 것도 누�
   assert.deepEqual([side?.path, side?.under], [wall.path, undefined]);
 });
 
+test('뒤에 누름을 막는 것이 없으면 앞의 캐릭터가 덮었다고 하지 않는다', async () => {
+  await make('Stage');
+  const hero = await until('EdgeHero 의 자리', () => game.find('EdgeHero'), (f) => f?.rect);
+  for (const i of [0, 1]) await game.callMethod(`/EdgeItem[${i}]`, 'EdgeItem.SetActorEnableCollision', ['false']);
+  const top = await game.findAt(hero.x, hero.y);
+  assert.deepEqual([top?.path, top?.under, top?.passes], ['/EdgeHero', undefined, true]);
+  await game.click('/EdgeItem[0]');
+});
+
+test('제 눈에 안 그려지는 1인칭 몸은 맨 위로 답하지 않는다', async () => {
+  await make('Stage');
+  await game.set('EdgeHero', 'StaticMeshComponent.RelativeLocation', '[120,0,64]');
+  const center = async () => (await game.findAt(270, 400))?.path;
+  const look = (at) => game.callStatic('SamplePC.SetViewTargetWithBlend', [at, '0', 'VTBlend_Linear', '0', 'false']);
+  try {
+    await look('EdgeHero');
+    await until('눈앞의 몸', center, (p) => p === '/EdgeHero');
+    await game.set('EdgeHero', 'StaticMeshComponent.bOwnerNoSee', 'true');
+    assert.notEqual(await center(), '/EdgeHero');
+  } finally {
+    await look('MainCamera');
+  }
+});
+
+test('카메라 뒤로 간 머리 위 UI 는 안 보인다고 답한다', async () => {
+  await make('Stage');
+  const tag = async () => walk((await game.tree()).tree, 'EdgeTag')[0]?.children?.[0]?.visible;
+  await until('머리 위 UI', tag, (v) => v === true);
+  await game.callMethod('EdgeTag', 'K2_SetActorLocation', ['[-1500,0,-53]', 'false', 'true']);
+  await until('카메라 뒤의 머리 위 UI', tag, (v) => v === false);
+});
+
+test('오른쪽부터 놓는 화면에서도 자리가 맞는다', async () => {
+  await make('Clear');
+  const slot = (i) => game.find(`/SampleCanvas/Bag/Slot[${i}]`);
+  assert.ok((await slot(0)).x < (await slot(3)).x);
+  try {
+    await game.set('SampleCanvas', 'FlowDirectionPreference', 'RightToLeft');
+    await until('뒤집힌 자리', async () => [(await slot(0)).x, (await slot(3)).x], ([a, b]) => a > b);
+    const first = await slot(0);
+    const top = await until('첫 칸 자리의 맨 위', async () => (await game.findAt(first.x, first.y))?.path, (p) => p?.startsWith('/SampleCanvas/Bag/'));
+    assert.ok(top.startsWith(first.path), `${first.path} 자리에 ${top}`);
+  } finally {
+    await game.set('SampleCanvas', 'FlowDirectionPreference', 'Inherit');
+  }
+});
+
 const walk = (nodes, name) => nodes.flatMap((n) => [...(n.name === name ? [n] : []), ...walk(n.children ?? [], name)]);
 const seen = async (name) => walk((await game.tree()).tree, name)[0]?.visible;
 
@@ -256,6 +303,12 @@ test('layout 은 굴려 나간 줄과 팝업이 덮은 버튼을 세지 않는�
   assert.deepEqual(open.problems, []);
   // 콤보박스 둘 · 메뉴 버튼 · 보이는 줄
   assert.ok(open.checked > 5 && open.checked < 15, `검사 ${open.checked}개`);
+  // 화면 가장자리에 걸친 버튼은 알린다. 반 넘게 나가 있어도 같다
+  for (const by of [80, 170]) {
+    await game.callMethod('Server', 'SetRenderTranslation', [`[${by},0]`]);
+    const cut = await until(`오른쪽으로 ${by} 나간 Server`, () => game.layout('EdgePage'), (r) => r.problems.length > 0);
+    assert.deepEqual(cut.problems.map((p) => [p.kind, p.name]), [['outside', 'Server']]);
+  }
   await make('Page', true);
   await until('CloseButton', () => game.find('CloseButton'), (f) => f?.rect?.[3] > 10);
   assert.deepEqual(await game.layout(), { checked: 1, problems: [] });
@@ -277,6 +330,13 @@ test('펼친 콤보박스의 줄과 메뉴의 버튼을 찾아 누른다', async
   await until('Server 의 줄', () => game.findAll('//Server/*'), (all) => all.length === 2);
   await game.click('//Server/*[@text=Europe]');
   await until('고른 값', () => game.get('Server', 'ComboBoxKey.SelectedOption'), (v) => v === 'Europe');
+
+  // 목록 안의 콤보박스는 펼친 줄이 목록 밖으로 나가도 보인다
+  await game.click('Nested');
+  await until('Nested 의 줄', () => game.findAll('//Nested/*'), (all) => all.length === 2);
+  assert.deepEqual(walk((await game.tree()).tree, 'Nested')[0].children.map((r) => r.visible), [true, true]);
+  await game.click('//Nested/*[@text=Off]');
+  await until('고른 값', () => game.text('Nested'), (t) => t === 'Off');
 
   assert.equal(await game.find('MenuPick'), null);
   await game.click('OpenMenu');

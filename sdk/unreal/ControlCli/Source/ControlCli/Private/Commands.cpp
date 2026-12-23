@@ -82,14 +82,17 @@ namespace ControlCli
 		const UCameraComponent* Camera;
 		const FString Problem = CameraOf(C, Camera);
 		if (!Problem.IsEmpty()) return Fail(Problem);
-		const TArray<FTrail> All = FindAt(At, Camera);
+		bool bPasses;
+		const TArray<FTrail> All = FindAt(At, Camera, bPasses);
 		FJson R = Ok();
 		R->SetBoolField(TEXT("found"), All.Num() > 0);
 		if (All.IsEmpty()) return R;
 		TArray<TSharedPtr<FJsonValue>> Under;
-		for (int32 i = 1; i < All.Num(); ++i) Under.Add(MakeShared<FJsonValueString>(PathOf(All[i], false)));
+		FLevels Known;
+		for (int32 i = 1; i < All.Num(); ++i) Under.Add(MakeShared<FJsonValueString>(PathOf(All[i], false, &Known)));
 		if (Under.Num() > 0) R->SetArrayField(TEXT("under"), Under);
-		return Describe(All[0], false, Camera, R);
+		if (bPasses) R->SetBoolField(TEXT("passes"), true);
+		return Describe(All[0], false, Camera, R, &Known);
 	}
 
 	static bool bSdkLog = false;

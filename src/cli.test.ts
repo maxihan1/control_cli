@@ -614,7 +614,7 @@ test('click — 덮은 것이 걷히길 기다렸다 누르고, 그대로면 덮
   const ok = node('OkButton', { kind: 'Button', interactable: true, at: [540, 960], onClick: () => presses++ });
   const shade = node('Shade', { kind: 'Button', interactable: true, at: [540, 960] });
   // Unreal 캐릭터는 누름을 지나치게 둔다. 그 캐릭터도, 바로 뒤의 상자도 누를 수 있고, 상자 뒤의 벽은 덮인 것이다
-  const stage = [node('Hero', { at: [300, 300], passes: true }), node('Chest', { at: [300, 300] }), node('Wall', { at: [300, 300] })];
+  const stage = [node('Hero', { at: [300, 300], passes: true }), node('Chest', { at: [300, 300] }), node('Wall', { at: [300, 300] }), node('Ghost', { at: [300, 300], ghost: true })];
   const g = new FakeGame([node('Hud', {}, [fade, ok]), node('Window', {}, [shade]), ...stage]);
   const pc = await fakeTcp(g);
   const ck = (...argv: string[]) => cli('-s=ck', ...argv, '--port', String(pc.port));
@@ -631,6 +631,11 @@ test('click — 덮은 것이 걷히길 기다렸다 누르고, 그대로면 덮
     await ck('click', 'Hero');
     await ck('click', 'Chest');
     await assert.rejects(ck('click', 'Wall'), /Wall 을 누를 자리 \(300, 300\) 를 \/Chest 가 덮고 있습니다/);
+    // 뒤에 막는 것이 없으면 충돌이 없는 것(Ghost)도 캐릭터에 덮인 것이 아니다
+    stage[1].active = stage[2].active = false;
+    await ck('click', 'Ghost');
+    assert.equal(await ck('find-at', '300', '300'), '- 좌표 (300, 300) 의 맨 위: /Hero(누르면 지나가고, 뒤에 막는 것이 없습니다) — 케이스에는 주소로 씁니다');
+    stage[1].active = stage[2].active = undefined;
     assert.equal(await ck('find-at', '300', '300'), '- 좌표 (300, 300) 의 맨 위: /Hero(누르면 지나가 /Chest 에 닿습니다) — 케이스에는 주소로 씁니다');
     await assert.rejects(ck('click', 'Shade', '--at', '2,0'), /at 은 0~1 두 수입니다/);
     await assert.rejects(ck('click', 'Shade', '--at', 'x'), /--at 은 「x,y」 비율입니다/);
