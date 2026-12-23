@@ -138,7 +138,7 @@
 - [x] 이 맥 준비 — Xcode 27.3 · UE 5.9.0(`/Users/Shared/Epic Games/UE_5.9`, Android 옵션은 아직 없음) · Metal Toolchain
 - [x] 0단계. 먼저 실측할 것 여섯 가지와 빌드 시간 — 여섯 가지 다 된다. p7-plan.md "0단계 결과"
 - [x] 1단계. Server · ping · `instrument` · caps 테스트 — 이 맥 `-game` 에서 ping · 깨진 줄 · HTTP 줄 끊기 · 한 연결 300개 · 둘째 클라이언트 13102 · 끌 때 포트 닫기 확인
-- [x] 2단계. 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` — 540×800 창 · Error 로그 없음
+- [x] 2단계. 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` — 빌드 · 맵 만들기 · 화면(스크린샷) · Error 로그 없음까지 봤다. conform 은 `open` 이 `tree` 를 써서 3단계부터 돌린다
 - [ ] 3단계. 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout
 - [ ] 4단계. 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts
 - [ ] 5단계. 입력 전부

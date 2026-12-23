@@ -2,7 +2,7 @@
 
 로드맵은 [plan.md](plan.md) P7, 할 일 체크는 [checklist.md](checklist.md) P7, 결정 이유는 [context-notes.md](context-notes.md) "P7 설계".
 
-상태. 2026-12-23 사용자가 승인했다("진행해"). 0단계를 끝냈고 1단계부터 진행 중이다.
+상태. 2026-12-23 사용자가 승인했다("진행해"). 0~2단계를 끝냈고 다음은 3단계다.
 
 ## 왜
 
@@ -83,8 +83,8 @@ src/conform.ts                  UNREAL 이름 표
 |---|---|---|---|
 | 0 | 작은 플러그인으로 여섯 가지를 본다 | 아래 "0단계 결과" | 끝(20분) |
 | 1 | Server · ping · `instrument` · caps 테스트 | `npm test` 통과. `open --pc` 가 "unreal 5.9.0" 을 보인다 | 15분 |
-| 2 | 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` | conform 이 끝까지 돌고 뿌리 줄이 통과한다 | 20분 |
-| 3 | 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout | conform 의 tree · find · 선택자 · rect · 영구 id 줄 | 25분 |
+| 2 | 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` | 샘플이 빌드되고 화면이 다 나오며 Error 로그가 없다. conform 은 `open` 이 `tree` 를 써서 3단계부터 돈다 | 20분 |
+| 3 | 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout | `tools/unreal/check.sh` 로 conform 이 끝까지 돈다. tree · find · 선택자 · rect · 영구 id 줄 통과 | 25분 |
 | 4 | 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts | conform 의 get · set · call · 칸 경로 · L1 · L2 · L3 · L5 줄 | 30분 |
 | 5 | 입력 전부 | conform 의 type · click · drag 와 C 줄 | 40분 |
 | 6 | 레벨 · 시간 배율 · 저장 값 · 로그 · 알림 · 스크린샷 | conform 의 나머지 A · D 줄 | 25분 |
