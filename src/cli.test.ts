@@ -1,7 +1,7 @@
 // CLI 를 가짜 디바이스 팜 · 가짜 게임에 붙여 잡기 → 열기 → 액션 → Ran 줄 → 닫기 → 놓기를 돌려 본다
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -481,6 +481,23 @@ test('PC 게임이 죽으면 엔진 로그에서 이유를 찾아 알리고, 못
   const gone = spawnSync(process.execPath, ['-e', '']).pid;
   g.process = { pid: gone, log: '/Users/qa/Library/Containers/com.game/Data/Library/Logs/Game/Game.log' };
   assert.equal(await (await opened('gone'))(), `게임이 꺼졌습니다(프로세스 ${gone}) — 로그: ${g.process.log}${process.platform === 'darwin' ? '. 오류로 죽었으면 macOS 가 보고서를 쓰는 10초쯤 뒤 아무 명령이나 다시 하면 이유가 나옵니다' : ''}`);
+});
+
+test('게임을 따로 띄우고 끝나는 실행기로 열어도 게임이 답할 때까지 기다리고, 그 뒤 게임이 살아 있는데 꺼졌다고 하지 않는다', { skip: WIN && '셸 스크립트를 실행기 삼는다' }, async () => {
+  const app = join(dir, 'launcher.sh');
+  await writeFile(app, '#!/bin/sh\nexit 0\n');
+  await chmod(app, 0o755);
+  const spare = await fakeTcp(new FakeGame([node('Hud')]));
+  await new Promise((ok) => spare.server.close(ok));
+  // 실행기가 끝나고 0.1초 뒤에 게임이 포트를 연다
+  const late = new Promise<Awaited<ReturnType<typeof fakeTcp>>>((ok) => setTimeout(() => void fakeTcp(new FakeGame([node('Hud')]), spare.port).then(ok), 100));
+  const { openWaitMs } = TIMING;
+  TIMING.openWaitMs = 5000;
+  const opened = await cli('-s=launcher', 'open', '--pc', '--app', app, '--port', String(spare.port)).catch((e: Error) => e.message);
+  TIMING.openWaitMs = openWaitMs;
+  await new Promise(async (ok) => (await late).server.close(ok));
+  assert.match(opened, /^세션 launcher 열림/);
+  await assert.rejects(cli('-s=launcher', 'errors'), /게임 포트 \d+ 에 붙지 못했습니다/);
 });
 
 test('게임 상태 명령 — Ran 줄이 kit 의 game.* 이름 · 인자 꼴로 찍힌다', async () => {

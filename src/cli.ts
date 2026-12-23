@@ -452,7 +452,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
     const game = gameOf(s, farm, portOf(s), env);
     const info = await untilAnswers(game);
     s.caps = game.caps;
-    if (via === 'pc') s.process = { pid: s.pid ?? info.pid, log: s.process?.log ?? info.log };
+    // 띄운 것이 게임을 따로 띄우고 끝나는 실행기면 그 번호로는 게임이 살아 있는지 모른다
+    if (via === 'pc') s.process = { pid: info.pid ?? (s.pid !== undefined && alive(s.pid) ? s.pid : undefined), log: s.process?.log ?? info.log };
     await save(file, s);
     // 마지막 연결 — inspect 가 세션이 없을 때 이 칸으로 다시 연다. 깔 앱(--app) · 토큰은 적지 않는다(켜진 게임에 붙기만).
     const again = [
@@ -974,6 +975,7 @@ function gameOf(s: Session, farm: Conn, port: number, env: Options['env']): Game
   return game;
 }
 
+// 죽은 이유까지 안 것. open 이 더 기다리지 않는다
 class Died extends Error {}
 
 // 게임이 답하지 않으면 엔진 로그, 없으면 macOS 의 오류 보고서에서 죽은 이유를 찾아 알린다
@@ -987,7 +989,7 @@ const explained = (link: Link, s: Session): Link => (command) =>
     const report = process.platform === 'darwin' ? crashReport(pid) : undefined;
     if (report) throw new Died(`게임이 죽었습니다 — ${report.why} (${report.file})`);
     const later = process.platform === 'darwin' ? '. 오류로 죽었으면 macOS 가 보고서를 쓰는 10초쯤 뒤 아무 명령이나 다시 하면 이유가 나옵니다' : '';
-    throw new Died(`게임이 꺼졌습니다(프로세스 ${pid})${log ? ` — 로그: ${log}` : ''}${later}`);
+    throw new Error(`게임이 꺼졌습니다(프로세스 ${pid})${log ? ` — 로그: ${log}` : ''}${later}`);
   });
 
 // 드라이버 다리가 붙을 주소 — 드라이버는 TCP · relay 만 안다(drivers/ 의 Game 주소 꼴).
