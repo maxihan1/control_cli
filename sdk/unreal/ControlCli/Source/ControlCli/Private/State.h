@@ -25,6 +25,6 @@ namespace ControlCli
 
 	FJson Screenshot(const FString& Format);
 
-	// 콘솔 창에 친 것처럼 실행하고 그동안 찍힌 글자를 준다. 없는 명령이면 실패
+	// 콘솔 창에 친 것처럼 실행하고 그동안 찍힌 글자를 준다(토큰은 로그처럼 ***). 없는 명령이면 실패
 	FJson Console(const FString& Command);
 }

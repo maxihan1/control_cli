@@ -373,7 +373,7 @@ namespace ControlCli
 		// 넘쳐서 명령 줄까지 밀려났으면 남은 것이 모두 이번 것이다
 		if (Window) for (int32 i = Window->Scrollback.FindLast(Typed) + 1; i < Window->Scrollback.Num(); ++i) Heard.Lines.AddUnique(Window->Scrollback[i]);
 		FJson R = Ok();
-		R->SetStringField(TEXT("output"), FString::Join(Heard.Lines, TEXT("\n")));
+		R->SetStringField(TEXT("output"), Mask(FString::Join(Heard.Lines, TEXT("\n"))));
 		return R;
 	}
 }
