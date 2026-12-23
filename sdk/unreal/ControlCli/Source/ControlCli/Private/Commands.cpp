@@ -212,7 +212,8 @@ namespace ControlCli
 		R->SetStringField(TEXT("engineVersion"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
 		R->SetStringField(TEXT("sdkVersion"), SdkVersion);
 		R->SetNumberField(TEXT("protocol"), 2);
-		// 게임이 죽으면 엔진이 이유를 여기 남긴다. CLI 가 이 컴퓨터의 게임이면 읽어 알려 준다
+		// 게임이 죽으면 CLI 가 이 둘로 이유를 찾는다(이 컴퓨터의 게임일 때)
+		R->SetNumberField(TEXT("pid"), FPlatformProcess::GetCurrentProcessId());
 		R->SetStringField(TEXT("log"), FPaths::ConvertRelativePathToFull(FPlatformOutputDevices::GetAbsoluteLogFilename()));
 		TArray<TSharedPtr<FJsonValue>> Names;
 		for (const FString& N : Caps()) Names.Add(MakeShared<FJsonValueString>(N));

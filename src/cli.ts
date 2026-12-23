@@ -15,7 +15,7 @@ import { installAndLaunch, terminate } from './devicectl.js';
 import { Game, settled, WAIT, type At, type FindOptions, type PadType, type PingReply, type PrefType, type WaitOptions } from './game.js';
 import { inspect, INSPECT_PORT } from './inspect.js';
 import { instrument, instrumentGodot, instrumentUnreal, uproject } from './instrument.js';
-import { launch, stop, whyDied } from './launch.js';
+import { alive, crashReport, launch, stop, whyDied } from './launch.js';
 import { driverLink, farmLink, fetchError, GAME_PORT, iosLink, rawTcp, relayLink, tcpLink, usbLink, type Command, type Link, type Reply } from './link.js';
 import { serve, VERSION } from './mcp.js';
 import { exportTest, FILES, LANGS, replay, steps, type Lang } from './recorder.js';
@@ -35,8 +35,8 @@ interface Session {
   pid?: number;
   /** 디바이스 팜의 윈도우 PC(pc-<이름>)에 VISION 이 켠 게임 이름 — close 가 끈다 */
   pcGame?: string;
-  /** 내 컴퓨터 게임의 엔진 로그(Unreal) — 게임이 답하지 않으면 여기서 죽은 이유를 찾는다 */
-  log?: string;
+  /** 내 컴퓨터 게임의 프로세스 번호와 엔진 로그(Unreal) — 게임이 답하지 않으면 여기서 죽은 이유를 찾는다. close 가 끄는 것은 pid 다 */
+  process?: { pid?: number; log?: string };
   /** open --port 로 연 게임 포트(USB · PC · iPhone) — 뒤 명령이 --port 를 안 주면 이 포트 */
   port?: number;
   /** open 때 ping 으로 받은 게임 SDK 의 명령 목록 — 밖의 명령은 보내기 전에 거절한다 */
@@ -437,7 +437,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
       const log = join(o.dir, `${sname}.log`);
       await rm(log, { force: true });
       if (app) s.pid = launch(app, values.port === undefined ? undefined : port, log);
-      if (existsSync(log)) s.log = log;
+      s.process = { pid: s.pid, ...(existsSync(log) ? { log } : {}) };
     } else if (via === 'ios') {
       if (app) s.pid = installAndLaunch(udid!, app).pid;
     } else if (pc) {
@@ -452,7 +452,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
     const game = gameOf(s, farm, portOf(s), env);
     const info = await untilAnswers(game);
     s.caps = game.caps;
-    if (via === 'pc') s.log ??= info.log;
+    if (via === 'pc') s.process = { pid: s.pid ?? info.pid, log: s.process?.log ?? info.log };
     await save(file, s);
     // 마지막 연결 — inspect 가 세션이 없을 때 이 칸으로 다시 연다. 깔 앱(--app) · 토큰은 적지 않는다(켜진 게임에 붙기만).
     const again = [
@@ -976,13 +976,18 @@ function gameOf(s: Session, farm: Conn, port: number, env: Options['env']): Game
 
 class Died extends Error {}
 
-// 게임이 답하지 않으면 엔진 로그에서 죽은 이유를 찾아 알린다. 앱 전용 폴더의 로그는 읽으면 macOS 가 사용자에게 창을 띄워 묻고 그동안 멈춰서, 자리만 알린다
+// 게임이 답하지 않으면 엔진 로그, 없으면 macOS 의 오류 보고서에서 죽은 이유를 찾아 알린다
 const explained = (link: Link, s: Session): Link => (command) =>
   link(command).catch((e: unknown) => {
-    if (s.log === undefined) throw e;
-    if (s.log.includes('/Library/Containers/')) throw new Error(`${e instanceof Error ? e.message : String(e)} — 게임이 죽었으면 이유는 로그에 있습니다: ${s.log}`);
-    const why = whyDied(s.log);
-    throw why === undefined ? e : new Died(`게임이 죽었습니다 — ${why} (로그 ${s.log})`);
+    const { pid, log } = s.process ?? {};
+    // 앱 전용 폴더의 로그는 읽으면 macOS 가 사용자에게 창을 띄워 묻고 그동안 멈춘다
+    const why = log === undefined || log.includes('/Library/Containers/') ? undefined : whyDied(log);
+    if (why !== undefined) throw new Died(`게임이 죽었습니다 — ${why} (${log})`);
+    if (pid === undefined || alive(pid)) throw e;
+    const report = process.platform === 'darwin' ? crashReport(pid) : undefined;
+    if (report) throw new Died(`게임이 죽었습니다 — ${report.why} (${report.file})`);
+    const later = process.platform === 'darwin' ? '. 오류로 죽었으면 macOS 가 보고서를 쓰는 10초쯤 뒤 아무 명령이나 다시 하면 이유가 나옵니다' : '';
+    throw new Died(`게임이 꺼졌습니다(프로세스 ${pid})${log ? ` — 로그: ${log}` : ''}${later}`);
   });
 
 // 드라이버 다리가 붙을 주소 — 드라이버는 TCP · relay 만 안다(drivers/ 의 Game 주소 꼴).

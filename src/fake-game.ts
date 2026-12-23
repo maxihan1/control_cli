@@ -130,8 +130,8 @@ export class FakeGame {
   staticMethods: Record<string, (...args: string[]) => unknown> = {};
   /** 콘솔 명령 — 첫 단어별 처리, 돌려준 글자가 출력이다 */
   consoleCommands: Record<string, (...args: string[]) => string> = {};
-  /** ping 이 주는 엔진 로그 파일 자리(Unreal) */
-  engineLog?: string;
+  /** ping 이 주는 프로세스 번호와 엔진 로그 파일(Unreal) */
+  process?: { pid: number; log: string };
   prefs = new Map<string, string | number>();
   timeScale = 1;
   /** 장면 이름 → 그 장면을 열 때 만드는 뿌리(샘플은 장면이 열릴 때마다 코드로 채운다). 없는 이름은 빌드에 없는 장면 */
@@ -372,7 +372,7 @@ export class FakeGame {
     if (limit) return { ok: false, error: limit };
     switch (c.cmd) {
       case 'ping':
-        return { ok: true, app: 'com.fake.game', version: '1.0', engine: 'fake', engineVersion: '0', sdkVersion: '0.3.0', protocol: 2, input: this.input, pads: this.input === 'old' ? [] : this.pads, caps: this.caps, ...(this.engineLog ? { log: this.engineLog } : {}) };
+        return { ok: true, app: 'com.fake.game', version: '1.0', engine: 'fake', engineVersion: '0', sdkVersion: '0.3.0', protocol: 2, input: this.input, pads: this.input === 'old' ? [] : this.pads, caps: this.caps, ...this.process };
       case 'tree':
         return { ok: true, scene: this.scene, screen: SCREEN, tree: on(this.roots).map(strip) };
       case 'find':

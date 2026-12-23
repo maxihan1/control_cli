@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 
-import { launch, stop } from './launch.js';
+import { crashReport, launch, stop } from './launch.js';
 
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -83,4 +83,17 @@ test('launch — 패키징한 Unreal macOS 앱이면 표준 출력으로 받은 
   assert.equal(log, 'LogInit: hello\n');
   assert.equal(await started('Other', false), '--control-cli-port=13102');
   assert.equal(existsSync(join(dir, 'Other.log')), false);
+});
+
+test('crashReport — macOS 가 남긴 보고서에서 그 프로세스의 이유와 호출 자리를 찾는다', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'control-cli-ips-'));
+  const report = (pid: number, exception: object, symbols: string[]) =>
+    `${JSON.stringify({ app_name: 'Game', bug_type: '309' })}\n${JSON.stringify({ pid, exception, termination: { indicator: 'Abort trap: 6' }, threads: [{ frames: [{ symbol: 'idle' }] }, { triggered: true, frames: symbols.map((symbol) => ({ symbol })) }] }, null, 2)}`;
+  await writeFile(join(dir, 'Game-1.ips'), report(77, { signal: 'SIGSEGV', subtype: 'KERN_INVALID_ADDRESS at 0x0000000000000000' }, ['UBoss::Hit(int)', 'UObject::ProcessEvent(UFunction*, void*)', 'AActor::Tick(float)', 'main']));
+  await writeFile(join(dir, 'Game-2.ips'), report(78, { signal: 'SIGABRT' }, []));
+  await writeFile(join(dir, 'Broken-3.ips'), 'not a report');
+  assert.deepEqual(crashReport(77, dir), { why: 'SIGSEGV KERN_INVALID_ADDRESS at 0x0000000000000000 · UBoss::Hit ← UObject::ProcessEvent ← AActor::Tick', file: join(dir, 'Game-1.ips') });
+  assert.equal(crashReport(78, dir)?.why, 'SIGABRT Abort trap: 6');
+  assert.equal(crashReport(79, dir), undefined);
+  assert.equal(crashReport(77, join(dir, 'nowhere')), undefined);
 });

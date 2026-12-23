@@ -54,7 +54,7 @@ node --test --test-reporter=spec "$ROOT/tools/unreal/edges.mjs" || STATUS=$?
 # 끝으로 게임을 일부러 죽여 CLI 가 이유를 알리는지 본다. 패키징한 앱은 죽을 때마다 macOS 가 창을 띄워 빼고, 바꿨을 때 손으로 본다
 if [ "${1:-}" != --package ]; then
   WHY="$(node "$CLI" -s=unreal console 'debug crash' 2>&1 || true)"
-  case "$WHY" in "게임이 죽었습니다 — SIGSEGV"*) echo "✔ 게임이 죽은 이유를 알린다" ;; *) echo "✖ 게임이 죽은 이유를 알려야 한다: $WHY"; STATUS=1 ;; esac
+  case "$WHY" in "게임이 죽었습니다 — Fatal error"*) echo "✔ 게임이 죽은 이유를 알린다" ;; *) echo "✖ 게임이 죽은 이유를 알려야 한다: $WHY"; STATUS=1 ;; esac
 fi
 node "$CLI" -s=unreal close > /dev/null
 exit $STATUS

@@ -1,5 +1,6 @@
 // CLI 를 가짜 디바이스 팜 · 가짜 게임에 붙여 잡기 → 열기 → 액션 → Ran 줄 → 닫기 → 놓기를 돌려 본다
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -450,32 +451,36 @@ test('알림 명령 — logs · events · texts · changes 는 번호 뒤만 JSO
   }
 });
 
-test('게임이 죽으면 엔진 로그에서 이유를 찾아 알린다. 로그가 macOS 앱의 Containers 폴더면 읽지 않고 자리를 알린다', async () => {
+test('PC 게임이 죽으면 엔진 로그에서 이유를 찾아 알리고, 못 찾으면 꺼진 것만 알린다', async () => {
   const g = new FakeGame([node('Hud')]);
-  g.engineLog = join(dir, 'Game.log');
-  // macOS 와 Windows 는 줄 앞에 붙는 것과 빈 줄 자리가 다르다
-  const mac = '[2026.12.23-08.14.50:588][103]LogMac: === Critical error: ===\nSIGSEGV: invalid attempt to access memory at address 0x0\n\n[2026.12.23-08.14.50:588][103]LogMac: \n0x07064a9c libGame.dylib!UBoss::Hit() [Boss.cpp:12]\n';
-  const at = '[2026.12.23-08.14.50:588][103]LogWindows: Error: ';
-  const win = ['=== Critical error: ===', '', 'Assertion failed: Boss != nullptr [File:D:\\\\Boss.cpp] [Line: 12] ', 'Boss is missing', '', '[Callstack] 0x00007ff6 Game.exe!UBoss::Hit()'].map((l) => `${at}${l}\r\n`).join('');
-  for (const [name, text, why] of [
-    ['mac', mac, /^게임이 죽었습니다 — SIGSEGV: invalid attempt to access memory at address 0x0 \(로그 .*Game\.log\)$/],
-    ['win', win, /^게임이 죽었습니다 — Assertion failed: Boss != nullptr \[File:D:\\\\Boss\.cpp\] \[Line: 12\] Boss is missing \(로그 /],
-  ] as const) {
-    await writeFile(g.engineLog, 'LogInit: hello\n');
+  const log = join(dir, 'Game.log');
+  // macOS 와 Windows 는 줄 앞에 붙는 것과 빈 줄 자리가 다르다. macOS 는 check · Fatal 의 이유를 appError 줄에만 제대로 적는다
+  const mac = '[2026.12.23-08.14.50:588][103]LogMac: ';
+  const win = '[2026.12.23-08.14.50:588][103]LogWindows: Error: ';
+  const signal = `${mac}=== Critical error: ===\nSIGSEGV: invalid attempt to access memory at address 0x3\n\n${mac}\n0x07064a9c libGame.dylib!UBoss::Hit() [Boss.cpp:12]\n`;
+  const cases: [string, string, string][] = [
+    ['mac-signal', signal, 'SIGSEGV: invalid attempt to access memory at address 0x3'],
+    ['mac-check', `${mac}Error: appError called: Assertion failed: Boss != nullptr [File:./Boss.cpp] [Line: 12] \nBoss is missing\n\n\n${signal}`, 'Assertion failed: Boss != nullptr [File:./Boss.cpp] [Line: 12] Boss is missing'],
+    ['win', ['=== Critical error: ===', '', 'Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000000', '', '[Callstack] 0x00007ff6 Game.exe!UBoss::Hit()'].map((l) => `${win}${l}\r\n`).join(''), 'Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000000'],
+  ];
+  const opened = async (name: string) => {
     const pc = await fakeTcp(g);
-    const died = (...argv: string[]) => cli(`-s=died-${name}`, ...argv);
-    await died('open', '--pc', '--port', String(pc.port));
+    await cli(`-s=${name}`, 'open', '--pc', '--port', String(pc.port));
     await new Promise((ok) => pc.server.close(ok));
-    // 그냥 끈 게임은 죽었다고 하지 않는다
-    await assert.rejects(died('errors'), /게임 포트 \d+ 에 붙지 못했습니다/);
-    await writeFile(g.engineLog, `LogInit: hello\n${text}`);
-    await assert.rejects(died('errors'), (e: Error) => why.test(e.message) || assert.fail(e.message));
+    return () => cli(`-s=${name}`, 'errors').then(() => 'ok', (e: Error) => e.message);
+  };
+  for (const [name, text, why] of cases) {
+    g.process = { pid: process.pid, log };
+    await writeFile(log, 'LogInit: hello\n');
+    const asked = await opened(name);
+    assert.match(await asked(), /^게임 포트 \d+ 에 붙지 못했습니다/, '살아 있는 게임이면 하던 말을 한다');
+    await writeFile(log, `LogInit: hello\n${text}`);
+    assert.equal(await asked(), `게임이 죽었습니다 — ${why} (${log})`);
   }
-  g.engineLog = '/Users/qa/Library/Containers/com.game/Data/Library/Logs/Game/Game.log';
-  const pc = await fakeTcp(g);
-  await cli('-s=died-box', 'open', '--pc', '--port', String(pc.port));
-  await new Promise((ok) => pc.server.close(ok));
-  await assert.rejects(cli('-s=died-box', 'errors'), /에 붙지 못했습니다 .* — 게임이 죽었으면 이유는 로그에 있습니다: \/Users\/qa\/Library\/Containers\/com\.game\/.*Game\.log$/);
+  // 앱 전용 폴더의 로그는 읽지 않는다. 읽으면 macOS 가 창을 띄워 묻고 그동안 멈춘다
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  g.process = { pid: gone, log: '/Users/qa/Library/Containers/com.game/Data/Library/Logs/Game/Game.log' };
+  assert.equal(await (await opened('gone'))(), `게임이 꺼졌습니다(프로세스 ${gone}) — 로그: ${g.process.log}${process.platform === 'darwin' ? '. 오류로 죽었으면 macOS 가 보고서를 쓰는 10초쯤 뒤 아무 명령이나 다시 하면 이유가 나옵니다' : ''}`);
 });
 
 test('게임 상태 명령 — Ran 줄이 kit 의 game.* 이름 · 인자 꼴로 찍힌다', async () => {

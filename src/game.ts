@@ -76,7 +76,8 @@ export interface PingReply {
   input?: 'old' | 'new' | 'both';
   /** 이 빌드 · 이 플랫폼에서 만들 수 있는 가상 패드 종류 — 옛 Input 빌드는 빈 목록. SDK 0.12.0 부터 */
   pads?: string[];
-  /** 엔진 로그 파일의 절대 경로 — Unreal SDK 0.2.0 부터. 게임이 죽은 이유가 여기 남는다 */
+  /** 게임의 프로세스 번호와 엔진 로그 파일의 절대 경로 — Unreal SDK 0.2.0 부터. CLI 가 게임이 죽은 이유를 찾는 데 쓴다 */
+  pid?: number;
   log?: string;
 }
 

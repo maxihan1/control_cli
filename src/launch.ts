@@ -1,6 +1,7 @@
 // PC 게임을 띄우고 끈다 — open --pc --app 과 라이브러리(QA Hub kit)가 같이 쓴다
 import { spawn } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 /** 게임을 띄우고 프로세스 번호를 돌려준다 — macOS .app 은 Contents/MacOS 안 실행 파일을 바로 띄워야 번호를 잡아 stop 이 끌 수 있다.
@@ -40,7 +41,7 @@ export function stop(pid: number): boolean {
   }
 }
 
-/** 엔진 로그에서 게임이 죽은 이유를 찾는다. Unreal 은 C++ 오류가 나면 게임이 통째로 꺼지면서 로그 끝에 이유와 호출 자리를 남긴다. 그런 줄이 없으면 undefined */
+/** 엔진 로그에서 게임이 죽은 이유를 찾는다. Unreal 은 C++ 오류가 나면 게임이 통째로 꺼지면서 로그 끝에 이유를 남긴다. 없으면 undefined */
 export function whyDied(log: string): string | undefined {
   let fd: number;
   try {
@@ -52,11 +53,48 @@ export function whyDied(log: string): string | undefined {
   const tail = Buffer.alloc(Math.min(size, 1 << 20));
   readSync(fd, tail, 0, tail.length, size - tail.length);
   closeSync(fd);
-  const [, after] = tail.toString('utf8').split('=== Critical error: ===').slice(-2);
-  if (after === undefined) return undefined;
+  const text = tail.toString('utf8');
+  // 게임이 스스로 멈춘 것(check · Fatal)은 appError 줄이 이유다. macOS 는 그때도 뒤의 Critical error 에는 0x3 주소만 적는다
+  const mark = ['appError called: ', '=== Critical error: ==='].find((m) => text.includes(m));
+  if (mark === undefined) return undefined;
   // Windows 는 줄마다 [시각][프레임]카테고리: 가 붙고 빈 줄이 먼저 온다. 이유는 처음 나오는 문단이다
-  const lines = after.split(/\r?\n/).map((l) => l.replace(/^\[[^\]]*\]\[[^\]]*\]\w+: (?:Error: )?/, '').trim());
+  const lines = text.slice(text.lastIndexOf(mark) + mark.length).split(/\r?\n/).map((l) => l.replace(/^\[[^\]]*\]\[[^\]]*\]\w+: (?:Error: )?/, '').trim());
   const from = lines.findIndex((l) => l !== '');
   const to = lines.findIndex((l, i) => i > from && l === '');
   return from < 0 ? undefined : lines.slice(from, to < 0 ? undefined : to).slice(0, 3).join(' ');
+}
+
+/** macOS 가 남긴 오류 보고서(.ips)에서 그 프로세스의 이유와 호출 자리를 찾는다. 패키징한 Unreal 앱은 엔진이 오류를 잡지 않아 로그에 이유가 없다. 보고서는 죽고 몇 초 뒤에 생긴다 */
+export function crashReport(pid: number, dir = join(homedir(), 'Library', 'Logs', 'DiagnosticReports')): { why: string; file: string } | undefined {
+  if (!existsSync(dir)) return undefined;
+  const files = readdirSync(dir).filter((f) => f.endsWith('.ips')).map((f) => join(dir, f));
+  // 새 것부터 20개만 본다
+  for (const file of files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs).slice(0, 20)) {
+    try {
+      const text = readFileSync(file, 'utf8');
+      const r = JSON.parse(text.slice(text.indexOf('\n'))) as Report;
+      if (r.pid !== pid) continue;
+      const at = r.threads.find((t) => t.triggered)?.frames.flatMap((f) => (f.symbol ? [f.symbol.replace(/\(.*$/, '')] : [])).slice(0, 3) ?? [];
+      return { why: [`${r.exception.signal} ${r.exception.subtype ?? r.termination?.indicator ?? ''}`.trim(), ...(at.length ? [at.join(' ← ')] : [])].join(' · '), file };
+    } catch {
+      // 형태가 다른 보고서는 건너뛴다
+    }
+  }
+  return undefined;
+}
+interface Report {
+  pid: number;
+  exception: { signal: string; subtype?: string };
+  termination?: { indicator?: string };
+  threads: { triggered?: boolean; frames: { symbol?: string }[] }[];
+}
+
+/** 그 번호의 프로세스가 살아 있는가 */
+export function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
