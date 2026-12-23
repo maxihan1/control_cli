@@ -461,7 +461,7 @@ test('PC 게임이 죽으면 엔진 로그에서 이유를 찾아 알리고, 못
   const cases: [string, string, string][] = [
     ['mac-signal', signal, 'SIGSEGV: invalid attempt to access memory at address 0x3'],
     ['mac-check', `${mac}Error: appError called: Assertion failed: Boss != nullptr [File:./Boss.cpp] [Line: 12] \nBoss is missing\n\n\n${signal}`, 'Assertion failed: Boss != nullptr [File:./Boss.cpp] [Line: 12] Boss is missing'],
-    ['win', ['=== Critical error: ===', '', 'Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000000', '', '[Callstack] 0x00007ff6 Game.exe!UBoss::Hit()'].map((l) => `${win}${l}\r\n`).join(''), 'Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000000'],
+    ['win', ['=== Critical error: ===', '', 'Fatal error!', '', 'Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000000', '', '[Callstack] 0x00007ff6 Game.exe!UBoss::Hit()'].map((l) => `${win}${l}\r\n`).join(''), 'Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000000'],
   ];
   const opened = async (name: string) => {
     const pc = await fakeTcp(g);

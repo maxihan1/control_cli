@@ -57,9 +57,9 @@ export function whyDied(log: string): string | undefined {
   // 게임이 스스로 멈춘 것(check · Fatal)은 appError 줄이 이유다. macOS 는 그때도 뒤의 Critical error 에는 0x3 주소만 적는다
   const mark = ['appError called: ', '=== Critical error: ==='].find((m) => text.includes(m));
   if (mark === undefined) return undefined;
-  // Windows 는 줄마다 [시각][프레임]카테고리: 가 붙고 빈 줄이 먼저 온다. 이유는 처음 나오는 문단이다
+  // Windows 는 줄마다 [시각][프레임]카테고리: 가 붙고, 빈 줄과 "Fatal error!" 가 먼저 온다. 이유는 그다음 문단이다
   const lines = text.slice(text.lastIndexOf(mark) + mark.length).split(/\r?\n/).map((l) => l.replace(/^\[[^\]]*\]\[[^\]]*\]\w+: (?:Error: )?/, '').trim());
-  const from = lines.findIndex((l) => l !== '');
+  const from = lines.findIndex((l) => l !== '' && l !== 'Fatal error!');
   const to = lines.findIndex((l, i) => i > from && l === '');
   return from < 0 ? undefined : lines.slice(from, to < 0 ? undefined : to).slice(0, 3).join(' ');
 }
