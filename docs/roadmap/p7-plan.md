@@ -37,7 +37,7 @@ src/conform.ts                  UNREAL 이름 표
 ## 설계
 
 1. **이름** — Actor 는 에디터 라벨(`GetActorNameOrLabel`), 위젯은 디자이너에서 붙인 이름이다. 실행 중에 만든 것은 `BP_Enemy_C_2147482345` 처럼 판마다 바뀌므로 클래스 이름(`BP_Enemy`)에 형제 순번 `[n]` 을 붙인다. AltTester 는 이 문제를 1.3.0 에서 같은 방식으로 고쳤다
-2. **트리** — 뿌리는 화면에 붙은 UserWidget(맨 앞에 보이는 것부터)과 부모가 없는 Actor 다. Actor 자식은 붙은 Actor, 위젯 자식은 패널 자식이다. ListView 항목과 CommonUI 스택은 패널 자식이 아니라서, 위젯이 만든 Slate 아래에서 `SObjectWidget` 을 찾아 잇는다
+2. **트리** — 뿌리는 화면에 붙은 UserWidget(그리는 차례)과 부모가 없는 Actor 다. Actor 자식은 붙은 Actor, 위젯 자식은 패널 자식이다. UserWidget 의 뿌리 패널은 이름에 뜻이 없어(`CanvasPanel_0`) 주소에서 빼고 `components` 에 보인다. 게임 모드 · 컨트롤러 · 디버거처럼 엔진이 스스로 두는 Actor 는 게임이 만든 클래스일 때만 보인다. ListView 항목과 CommonUI 스택은 패널 자식이 아니라서, 위젯이 만든 Slate 아래에서 `SObjectWidget` 을 찾아 잇는다
 3. **선택자** — `@tag` 는 Actor Tags, `@layer` 는 충돌 프리셋 이름(에디터 Layer 는 패키징하면 없다), `@component` 는 붙은 컴포넌트와 그 부모 클래스 이름, `@id` 는 레벨에 저장된 것이면 경로 hash 이고 실행 중 만든 것이면 instance id 다
 4. **칸 주소** — `[컴포넌트.]칸[.칸…]`. `UPROPERTY` 를 따라 구조체 · 배열 `[i]` · Map `["키"]` 까지 간다. Getter · Setter 가 있으면 그쪽을 부른다(`TextBlock.Text` 를 쓰면 화면도 바뀐다). SceneComponent 자리 값은 쓴 뒤 transform 을 갱신한다
 5. **static** — Unreal 에는 static `UPROPERTY` 가 없다. 타입 이름이 Subsystem · GameInstance · GameMode · GameState · PlayerController 면 지금 살아 있는 것을, 아니면 클래스 기본 객체(CDO)를 읽고 쓴다. `static-call` 은 static `UFUNCTION` 이고 `WorldContextObject` 인자는 SDK 가 채운다. 그래서 `KismetSystemLibrary.ExecuteConsoleCommand` 로 콘솔 명령(치트)도 부를 수 있다

@@ -1,0 +1,62 @@
+// 게임 안에서 보이는 것의 트리 — Actor 와 UMG 위젯을 한 줄기로 묶고, 주소로 찾고, 화면 자리를 센다
+#pragma once
+
+#include "Answer.h"
+
+class UCameraComponent;
+class UUserWidget;
+class UWidget;
+
+namespace ControlCli
+{
+	// 뿌리에서 그것까지의 줄. 하나하나가 AActor 또는 UWidget 이고 마지막이 가리키는 것이다
+	using FTrail = TArray<UObject*>;
+
+	// ── 트리와 이름(Nodes.cpp) ──
+
+	UWorld* GameWorld();
+	FString ClassNameOf(const UClass* C);
+	// 엔진 것이 아니라 게임이 만든 클래스인가
+	bool IsGameClass(const UClass* C);
+	FString NameOf(const UObject* N);
+	// bAll 이면 꺼진 것 · 숨은 것까지
+	TArray<UObject*> Roots(bool bAll);
+	TArray<UObject*> Children(UObject* N, bool bAll);
+	bool IsActive(const FTrail& Trail);
+	// 컴포넌트처럼 딸린 것 — 자신이 먼저다. components · @component · 칸 주소의 앞 단어가 여기서 찾는다
+	TArray<UObject*> PartsOf(UObject* N);
+	TOptional<FString> TextOf(const UObject* N);
+	FString IdOf(const UObject* N);
+	FJson Dump();
+	FJson Layout(const FString& Target);
+	// find · find-all · find-at 답 한 칸을 Into 에 채운다
+	FJson Describe(const FTrail& Trail, bool bAll, const UCameraComponent* Camera, FJson Into);
+
+	// ── 주소(Select.cpp) — 규칙은 src/select.ts 와 같다 ──
+
+	struct FFound
+	{
+		FTrail Trail;
+		// 하나를 고르지 못한 이유
+		FString Problem;
+		// 아직 없을 뿐이다. 기다리기가 되풀이할 수 있다
+		bool bMissing = false;
+	};
+
+	FFound Find(const FString& Target, bool bAll);
+	// 주소의 형식이 틀리면 Problem 을 채우고 false
+	bool FindAll(const FString& Target, bool bAll, TArray<FTrail>& Out, FString& Problem);
+	FString PathOf(const FTrail& Trail, bool bAll);
+
+	// ── 화면 자리(View.cpp) — 화면 픽셀, 왼쪽 아래 0,0 ──
+
+	FIntPoint ScreenSize();
+	// 화면 자리를 Slate 가 쓰는 데스크톱 자리로
+	FVector2D ToDesktop(const FVector2D& At);
+	// 누를 자리. 카메라 뒤에 있거나 화면에 없으면 비어 있다
+	TOptional<FVector2D> PointOf(const UObject* N, const UCameraComponent* Camera = nullptr);
+	TOptional<FBox2D> BoxOf(const UObject* N, const UCameraComponent* Camera = nullptr);
+	FTrail FindAt(const FVector2D& At, const UCameraComponent* Camera = nullptr);
+	TSharedPtr<FJsonValue> Pair(int64 A, int64 B);
+	TSharedPtr<FJsonValue> Rect(const FBox2D& Box);
+}

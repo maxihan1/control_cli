@@ -139,7 +139,7 @@
 - [x] 0단계. 먼저 실측할 것 여섯 가지와 빌드 시간 — 여섯 가지 다 된다. p7-plan.md "0단계 결과"
 - [x] 1단계. Server · ping · `instrument` · caps 테스트 — 이 맥 `-game` 에서 ping · 깨진 줄 · HTTP 줄 끊기 · 한 연결 300개 · 둘째 클라이언트 13102 · 끌 때 포트 닫기 확인
 - [x] 2단계. 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` — 빌드 · 맵 만들기 · 화면(스크린샷) · Error 로그 없음까지 봤다. conform 은 `open` 이 `tree` 를 써서 3단계부터 돌린다
-- [ ] 3단계. 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout
+- [x] 3단계. 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout — 이 맥 `-game` conform 통과 10 · 실패 0
 - [ ] 4단계. 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts
 - [ ] 5단계. 입력 전부
 - [ ] 6단계. 레벨 · 시간 배율 · 저장 값 · 로그 · 알림 · 스크린샷

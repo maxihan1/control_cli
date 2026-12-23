@@ -8,7 +8,7 @@ public class ControlCli : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"Core", "CoreUObject", "Engine", "ApplicationCore", "InputCore", "Slate", "SlateCore", "UMG", "Json", "Sockets", "Networking",
+			"Core", "CoreUObject", "Engine", "ApplicationCore", "InputCore", "Slate", "SlateCore", "UMG", "Json", "Sockets", "Networking", "Projects",
 		});
 	}
 }
