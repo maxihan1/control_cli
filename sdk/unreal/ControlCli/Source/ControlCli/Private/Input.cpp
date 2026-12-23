@@ -107,7 +107,7 @@ namespace ControlCli
 	}
 
 	// 뒤에 있던 게임 창을 누르기 전에 앞으로 꺼낸다. macOS 에서는 단추를 뗄 때 창이 앞으로 나오면서 엔진이 방금 펼친 목록 · 메뉴를 닫기 때문이다.
-	// 앞에 왔다는 알림이 두 번에 나눠 와서 온 뒤로도 0.1초를 더 두고, 안 오면 1초에 그만 기다린다
+	// 앞에 왔다는 알림이 두 번에 나눠 와서 온 뒤로도 0.1초를 더 둔다. 1초 안에 안 오면(화면이 잠김) 다음부터는 다시 올 때까지 기다리지 않는다
 	struct FComing
 	{
 		double Asked = 0;
@@ -115,12 +115,18 @@ namespace ControlCli
 
 		bool Waits()
 		{
+			static bool bGaveUp = false;
 			const double Now = FPlatformTime::Seconds();
 			const bool bFront = InFront(Asked == 0);
-			if (bFront && Asked == 0) return false;
-			if (Asked == 0) Asked = Now;
+			if (bFront) bGaveUp = false;
+			if (Asked == 0)
+			{
+				if (bFront || bGaveUp) return false;
+				Asked = Now;
+			}
 			if (!bFront) Came = 0;
 			else if (Came == 0) Came = Now;
+			bGaveUp = !bFront && Now - Asked >= 1;
 			return Now - Asked < 1 && (Came == 0 || Now - Came < 0.1);
 		}
 	};

@@ -279,8 +279,9 @@ namespace ControlCli
 			if (!C) continue;
 			const bool bStops = C->GetCollisionResponseToChannel(ECC_Visibility) == ECR_Block;
 			// 캐릭터의 몸통(뿌리 캡슐)은 그려지지 않아도 그 캐릭터의 자리다. 카메라를 품은 것(1인칭 몸)은 안 보인다
-			const bool bShown = !H.bStartPenetrating && ((C->IsVisible() && !C->bHiddenInGame) || (C->GetOwner()->IsA<APawn>() && C == C->GetOwner()->GetRootComponent()));
-			if (bStops || bShown) if (const FTrail T = TrailOf(C->GetOwner()); T.Num() > 0) Out.AddUnique(T);
+			AActor* A = C->GetOwner();
+			const bool bShown = !H.bStartPenetrating && ((C->IsVisible() && !C->bHiddenInGame) || (Cast<APawn>(A) && C == A->GetRootComponent()));
+			if (bStops || bShown) if (const FTrail T = TrailOf(A); T.Num() > 0) Out.AddUnique(T);
 			if (bStops) break;
 		}
 		return Out;
