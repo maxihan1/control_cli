@@ -513,3 +513,10 @@
 - 시간 배율은 레벨을 하나로 바꾸면 1 로 돌아간다. Unreal 은 배율이 레벨 설정에 있어서다. 0 배로 두어도 입력과 명령은 받는다
 - `TargetPoint` 는 엔진이 게임에서 늘 숨기는 Actor 라 꺼진 것으로 센다. 샘플의 `SecondSaved` · `SecondMarker` 는 `StaticMeshActor` 로 바꿨다
 - 맵을 다시 만들 때 Python commandlet 안의 `delete_asset` 은 먹히지 않는다. `check.sh` 가 파일을 지우고 부른다
+
+## 2026-12-23 — P7 7단계
+
+- 패키징은 `-game` 에서 안 드러난 것을 하나 잡았다. `IPluginManager::GetModuleOwnerPlugin` 은 에디터 빌드에만 있어 앱에서는 컴파일이 안 된다. SDK 를 고치면 PR 전에 한 번은 `check.sh --package` 를 돌린다
+- relay 에 한 PC 의 클라이언트 둘이 붙으면 첫째를 고를 수 없던 것은 엔진과 상관없는 CLI 결함이었다. 둘째의 key 가 첫째의 key 뒤에 `:13102` 를 붙인 것이라 `--game` 에 첫째 key 를 주면 늘 둘이 맞았다. key 가 그대로 맞으면 먼저 고른다
+- relay 의 기기 id 는 `GetDeviceId()` 이고, 그것이 비어 있는 PC 는 `GetLoginId()`(그 컴퓨터의 로그인 id)다
+- 드라이버 실측은 Python · Java 로 했다(둘 다 56/0/11). 이 맥에 dotnet · Robot 이 없어 C# · Robot 은 CI `drivers` 잡이 가짜 표준 화면으로 본다

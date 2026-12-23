@@ -2,7 +2,7 @@
 
 로드맵은 [plan.md](plan.md) P7, 할 일 체크는 [checklist.md](checklist.md) P7, 결정 이유는 [context-notes.md](context-notes.md) "P7 설계".
 
-상태. 2026-12-23 사용자가 승인했다("진행해"). 0~2단계를 끝냈고 다음은 3단계다.
+상태. 2026-12-23 사용자가 승인했다("진행해"). P7-A(0~7단계)를 끝냈다. 다음은 P7-B Android 다.
 
 ## 왜
 
@@ -100,7 +100,7 @@ src/conform.ts                  UNREAL 이름 표
 
 ### P7-C. Windows · 러너 (기다림)
 
-UE 를 깐 Windows PC 가 정해지면 계획을 쓴다.
+UE 를 깐 Windows PC 가 정해지면 계획을 쓴다. 그때 먼저 볼 것은 `close` 다. Windows 로 패키징하면 맨 위 `<게임>.exe` 는 `Binaries/Win64` 의 진짜 게임을 띄우는 껍데기라, 우리가 띄운 프로세스를 꺼도 게임이 남을 수 있다.
 
 ## 0단계 결과 (2026-12-23 · 이 맥 · M6 · macOS 27.3 · Xcode 27.3 · UE 5.9.0)
 
