@@ -361,17 +361,19 @@ namespace ControlCli
 		const UWorld* W = GameWorld();
 		APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
 		if (!PC) return Fail(NoWorld);
-		// 치트가 ClientMessage 로 답하는 글은 로그에 없고 콘솔 창에만 쌓인다. 손으로 친 것처럼 명령 줄을 먼저 적어 두고 그 뒤를 읽는다
+		// 치트가 ClientMessage 로 답하는 글은 로그에 없고 콘솔 창에만 쌓인다. 손으로 친 것처럼 명령 줄을 먼저 적어 두고 그 뒤를 읽는다.
+		// 콘솔 창은 줄마다 나눠 담으니 명령이 여러 줄이어도 한 줄로 적는다
 		UConsole* Window = GEngine->GameViewport ? GEngine->GameViewport->ViewportConsole : nullptr;
-		const FString Typed = FString::Printf(TEXT(">>> %s <<<"), *Command);
+		const FString Typed = FString::Printf(TEXT(">>> %s <<<"), *Command.Replace(TEXT("\n"), TEXT(" | ")));
 		if (Window) Window->OutputText(Typed);
 		FHeard Heard;
 		TArray<FString> Printed, Unknown;
 		PC->ConsoleCommand(Command, false).ParseIntoArrayLines(Printed);
 		for (FString& L : Printed) if (L.RemoveFromStart(TEXT("Command not recognized: "))) Unknown.Add(L);
 		if (Unknown.Num() > 0) return Fail(FString::Printf(TEXT("콘솔 명령이 없습니다: %s"), *FString::Join(Unknown, TEXT(" | "))));
-		// 넘쳐서 명령 줄까지 밀려났으면 남은 것이 모두 이번 것이다
-		if (Window) for (int32 i = Window->Scrollback.FindLast(Typed) + 1; i < Window->Scrollback.Num(); ++i) Heard.Lines.AddUnique(Window->Scrollback[i]);
+		// 넘쳐서 명령 줄까지 밀려났으면 남은 것이 모두 이번 것이다. 로그에도 찍힌 줄은 하나씩 짝지어 뺀다
+		TArray<FString> Logged = Heard.Lines;
+		if (Window) for (int32 i = Window->Scrollback.FindLast(Typed) + 1; i < Window->Scrollback.Num(); ++i) if (Logged.RemoveSingle(Window->Scrollback[i]) == 0) Heard.Lines.Add(Window->Scrollback[i]);
 		FJson R = Ok();
 		R->SetStringField(TEXT("output"), Mask(FString::Join(Heard.Lines, TEXT("\n"))));
 		return R;

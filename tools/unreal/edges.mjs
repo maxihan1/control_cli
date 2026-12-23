@@ -173,6 +173,8 @@ test('console 은 찍힌 글자를 답하고, 없는 명령은 실패한다', as
   assert.equal(await game.console('EdgeGold 500'), 'gold 500');
   assert.equal(await game.console('Edge.Where a b'), 'where 2');
   assert.equal(await game.console('Edge.Note'), 'note one\nnote two');
+  // 같은 글을 두 번 찍어도, 여러 줄로 줘도 이번에 찍힌 것만 다 나온다
+  assert.equal(await game.console('EdgeGold 9\nEdgeGold 9'), 'gold 9\ngold 9');
   assert.match(await game.console('t.MaxFPS'), /t\.MaxFPS = "/);
   await game.console('slomo 0.5');
   assert.equal(await game.timeScale(), 0.5);
