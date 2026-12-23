@@ -459,3 +459,21 @@
 - CI. sdk-compile(2021.3 · 2022.3 · 6000.0 · meta) · cli(ubuntu · windows) · drivers · godot export 통과. sample run 50718545517 은 빌드 10개가 모두 통과했고 `conform-windows`(Unity 6000.0.84f1 · Input System · SDK 0.22.0) 첫째 · 둘째 클라이언트가 "통과 66 · 실패 0 · 미실행 1"이며 HTTP 줄이 통과한다
 - relay 의 잘못된 hello 는 고치기 전 `dist/relay.js` 에 `hello null` · `hello {"deviceId":123}` 을 보내 uncaughtException 으로 죽는 것을 먼저 봤다. `hello 7` 은 key `?@` 로 목록에 들었다
 - 진척 페이지(https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK)는 이 세션의 artifact 도구에서 찾지 못해 고치지 못했다
+
+## 2026-12-23 — 새 맥 엔진 환경
+
+- 사용자 "먼저 언리얼 설치하고 작업 계획 세워줘" · "맥을 교체해서 다른 엔진들도 환경 세팅은 해줘야겠다". 옛 맥에 있던 엔진은 Unity 6000.3.10f1 하나였고 Godot 은 없이 CI 결과물로 확인했다. 새 맥에는 둘 다 깔았다. GameMaker · RPG Maker · CryEngine 은 시작 전이라 넣지 않았다
+- Unity 는 Hub 4.0.4 와 에디터 6000.3.10f1(macOS · Linux 모듈). Hub 4 부터 명령줄 설치가 따로 나온 Unity CLI(`~/.local/bin/unity`)로 옮겨져 그것으로 깔았다. Android 모듈은 SDK 라이선스 동의가 필요해 사용자에게 남겼다
+- Godot 은 `/Applications/Godot.app` 4.7.2(CI 와 같은 판)와 export 템플릿. 이 맥에서 `sample-godot` 을 instrument → export → conform 해서 "통과 55 · 실패 0 · 미실행 12"로 옛 기록과 같다
+- 같은 앱을 내장 화면에 띄우면 "통과 54 · 실패 1"이다(SideCamera find-at 이 ScrollList 를 집는다). 샘플 창 540×960 이 내장 화면(쓸 수 있는 높이 863pt)에 안 들어가 540×616 으로 잘려서다. 외부 모니터(1080)에 띄우면(`--screen 1`) 통과한다. 고친 것은 없다
+- Xcode 를 깔면 `xcode-select` 가 Xcode 로 바뀌어, 라이선스에 동의하기 전까지 이 맥의 git · clang · python3 이 모두 멈춘다. 그동안은 `DEVELOPER_DIR=/Library/Developer/CommandLineTools` 를 앞에 붙이면 된다
+
+## 2026-12-23 — P7 설계 ([p7-plan.md](p7-plan.md))
+
+- 버전은 5.9.0 을 제안한다. 2026-12-10 에 나온 UE5 의 마지막 큰 버전이다. macOS 27 + Xcode 27 에서 게임 패키징이 "Touch UBT generated tiles" 로 깨지던 결함(UE-396802)은 5.8.4 에서 고쳤다고 Epic 이 답했다(https://forums.unrealengine.com/t/ue5-8-unable-to-build-game-on-macos-27/2746676). 5.9.0 소스에서도 확인했다. `Utils.RunLocalProcess(LocalProcess, bProvideEmptyStandardInput: true)` 가 xcodebuild 를 띄운다. 실제로 굽는 것은 0단계 첫 항목이다
+- 로드맵의 "5.4 이상"은 코드를 그 버전에서도 컴파일되게 쓴다는 뜻으로 남기고, 지원한다고 적는 것은 conform 까지 돌린 버전만으로 한다. 옛 버전은 Xcode 도 옛것이 필요해 버전마다 드는 비용이 크다
+- 이름을 에디터 라벨 · 클래스 이름 + 순번으로 한 것은 AltTester 가 1.3.0 에서 바꾼 규칙과 같다(FAQ "widgets no longer have a _C_<number> suffix, and actors use their label from the editor"). 처음부터 이렇게 하면 나중에 케이스 주소를 다 바꾸는 일이 없다
+- 라벨을 cook 때 따로 구워 넣는 editor 모듈을 생각했다가 뺐다. 엔진이 Development 빌드에 이미 싣는다
+- 저장 값은 SaveGame 슬롯이다(plan.md 엔진 표 그대로). GameUserSettings.ini 도 봤지만 `pref-clear` 가 해상도 · 품질 설정까지 지운다. 게임 진행도 대부분 SaveGame 에 있다
+- `visible` 은 처음부터 넣는다. Godot 은 명세 대상이 아니라 뺐지만 Unreal 은 PC 호환성 점검에 쓸 가능성이 높고, 위젯 투명도와 자리만 보면 된다
+- 가상 패드(`pad`)는 뺐다. Unreal 에서 콘솔별 버튼 그림을 바꾸는 방법이 게임마다 다르다(CommonUI 를 쓰는지에 따라). 패드 버튼 키는 되므로 조작은 막히지 않는다
