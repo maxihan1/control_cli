@@ -581,6 +581,11 @@ export class Game {
     return (await this.call({ cmd: 'static-set', prop, value })).value;
   }
 
+  /** 콘솔 명령(Unreal 만) — 콘솔 창에 치는 그대로 주면 그동안 찍힌 글자를 돌려준다. 없는 명령이면 던진다 */
+  async console(command: string): Promise<string> {
+    return (await this.call({ cmd: 'console', command })).output as string;
+  }
+
   /** 저장 값 — 없으면 null */
   async pref(key: string, type: PrefType = 'string'): Promise<string | number | null> {
     const r = await this.call({ cmd: 'pref-get', key, type });

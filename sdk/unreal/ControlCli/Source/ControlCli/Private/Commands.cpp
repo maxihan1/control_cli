@@ -180,6 +180,7 @@ namespace ControlCli
 		{ TEXT("watch"), [](const FJsonObject& C) -> FAnswer { return Watch(Str(C, TEXT("target")), Str(C, TEXT("prop"))); } },
 		{ TEXT("changes"), [](const FJsonObject& C) { return Since(C, ChangesSince); } },
 		{ TEXT("search"), [](const FJsonObject& C) -> FAnswer { return Search(Str(C, TEXT("value")), Flag(C, TEXT("next"))); } },
+		{ TEXT("console"), [](const FJsonObject& C) -> FAnswer { return Console(Str(C, TEXT("command"))); } },
 	};
 
 	// protocol/commands.json 의 features

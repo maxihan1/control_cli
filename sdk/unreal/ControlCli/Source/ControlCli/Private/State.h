@@ -1,4 +1,4 @@
-// 게임 상태 — 레벨 열기 · 닫기, 시간 배율, 저장 값(SaveGame), 스크린샷
+// 게임 상태 — 레벨 열기 · 닫기, 시간 배율, 저장 값(SaveGame), 스크린샷, 콘솔 명령
 #pragma once
 
 #include "Answer.h"
@@ -24,4 +24,7 @@ namespace ControlCli
 	FJson PrefClear();
 
 	FJson Screenshot(const FString& Format);
+
+	// 콘솔 창에 친 것처럼 실행하고 그동안 찍힌 글자를 준다. 없는 명령이면 실패
+	FJson Console(const FString& Command);
 }

@@ -511,6 +511,11 @@ public class ControlCli {
 
     public Map<String, Object> search(String value) { return search(value, Map.of()); }
 
+    /** 콘솔 명령을 실행하고 그동안 찍힌 글자를 output 으로 준다. 게임이 만든 치트도 엔진 명령도 된다. 없는 명령이면 실패
+     * @param command 콘솔 창에 치는 그대로 — GiveGold 500 · slomo 0.5
+     */
+    public Map<String, Object> console(String command) { return send("console", fields(Map.of(), "command", command)); }
+
     /** 명령 JSON 하나를 이 드라이버 메서드로 보낸다 — conform --driver 의 다리 */
     public Map<String, Object> dispatch(String cmd, Map<String, Object> a) {
         return switch (cmd) {
@@ -565,6 +570,7 @@ public class ControlCli {
             case "watch" -> watch(str(a, "prop"), without(a, "prop"));
             case "changes" -> changes(without(a));
             case "search" -> search(str(a, "value"), without(a, "value"));
+            case "console" -> console(str(a, "command"));
             default -> throw new GameException("모르는 명령입니다: " + cmd);
         };
     }

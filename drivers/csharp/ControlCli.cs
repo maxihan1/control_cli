@@ -382,6 +382,10 @@ public class Game
     /// <param name="next">처음 검색의 후보만 다시 읽어 지금 값이 value 인 것만 남긴다</param>
     public JsonObject Search(string value, bool? next = null) => Send("search", new() { ["value"] = value, ["next"] = next });
 
+    /// <summary>콘솔 명령을 실행하고 그동안 찍힌 글자를 output 으로 준다. 게임이 만든 치트도 엔진 명령도 된다. 없는 명령이면 실패</summary>
+    /// <param name="command">콘솔 창에 치는 그대로 — GiveGold 500 · slomo 0.5</param>
+    public JsonObject Console(string command) => Send("console", new() { ["command"] = command });
+
     /// <summary>명령 JSON 하나를 이 드라이버 메서드로 보낸다 — conform --driver 의 다리</summary>
     public JsonObject Dispatch(string cmd, JsonObject a) => cmd switch
     {
@@ -436,6 +440,7 @@ public class Game
         "watch" => Watch(S(a, "prop")!, target: S(a, "target")),
         "changes" => Changes(since: N(a, "since")),
         "search" => Search(S(a, "value")!, next: B(a, "next")),
+        "console" => Console(S(a, "command")!),
         _ => throw new GameException($"모르는 명령입니다: {cmd}"),
     };
     // ── 생성 끝 ──

@@ -128,6 +128,10 @@ export class FakeGame {
   /** static 칸 · 메서드 — 「타입.칸」 */
   statics: Record<string, unknown> = {};
   staticMethods: Record<string, (...args: string[]) => unknown> = {};
+  /** 콘솔 명령 — 첫 단어별 처리, 돌려준 글자가 출력이다 */
+  consoleCommands: Record<string, (...args: string[]) => string> = {};
+  /** ping 이 주는 엔진 로그 파일 자리(Unreal) */
+  engineLog?: string;
   prefs = new Map<string, string | number>();
   timeScale = 1;
   /** 장면 이름 → 그 장면을 열 때 만드는 뿌리(샘플은 장면이 열릴 때마다 코드로 채운다). 없는 이름은 빌드에 없는 장면 */
@@ -611,6 +615,11 @@ export class FakeGame {
       case 'static-call': {
         const m = this.staticMethods[c.method as string];
         return m ? { ok: true, value: m(...((c.args as string[] | undefined) ?? [])) ?? null } : { ok: false, error: `${c.method as string} 메서드가 없습니다` };
+      }
+      case 'console': {
+        const [first, ...rest] = (c.command as string).split(' ');
+        const m = this.consoleCommands[first];
+        return m ? { ok: true, output: m(...rest) } : { ok: false, error: `콘솔 명령이 없습니다: ${c.command as string}` };
       }
       case 'static-get':
       case 'static-set': {

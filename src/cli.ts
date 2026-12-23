@@ -86,6 +86,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   call <ref|주소> <컴포넌트.메서드> [인자…]        메서드 부르기 — 인자는 글자로, 게임이 칸 타입으로 바꾼다
   set <ref|주소> <컴포넌트.칸> <값>                칸 쓰기 — 값은 get 꼴(2.5 · true · [0,1,0] · 열거 이름)
   static-call <타입.메서드> [인자…] · static-get <타입.칸> · static-set <타입.칸> <값>
+  console <명령…>                                  콘솔 명령(Unreal 만) — 게임 치트 · 엔진 명령을 콘솔 창에 치는 그대로. 찍힌 글자를 보이고 없는 명령은 실패
   pref-get <키> · pref-set <키> <값> · pref-delete <키> · pref-clear   저장 값(PlayerPrefs) — --type string|int|float(기본 string)
   timescale-get · timescale-set <배율>              시간 배율(1 보통 · 0 멈춤)
   scenes · scene-load <장면> [--add] · scene-unload <장면> · scene-wait <장면> [--timeout <초>]   장면 — 다 열리고 닫힐 때까지 기다린다(기본 30초)
@@ -853,6 +854,12 @@ export async function run(argv: string[], o: Options): Promise<string> {
       if (args[0] === undefined || args[1] === undefined) throw new Error('static-set <타입.칸> <값> 꼴이어야 합니다');
       const v = await game.setStatic(args[0], args[1]);
       return after(`${ran('setStatic', quote(args[0]), quote(args[1]))}\n${value(v)}`);
+    }
+    case 'console': {
+      if (!args.length) throw new Error('console <명령…> 형태여야 합니다 — 콘솔 창에 치는 그대로');
+      const command = args.join(' ');
+      const printed = await game.console(command);
+      return after(`${ran('console', quote(command))}\n- 출력: ${printed || '없음'}`);
     }
     case 'pref-get':
       if (args[0] === undefined) throw new Error('pref-get <키> [--type string|int|float] 꼴이어야 합니다');

@@ -451,13 +451,19 @@ test('알림 명령 — logs · events · texts · changes 는 번호 뒤만 JSO
 });
 
 test('게임 상태 명령 — Ran 줄이 kit 의 game.* 이름 · 인자 꼴로 찍힌다', async () => {
-  const pc = await fakeTcp(standardScreen());
+  const screen = standardScreen();
+  screen.consoleCommands = { GiveGold: (n) => `gold ${n}\nsaved`, slomo: () => '' };
+  const pc = await fakeTcp(screen);
   const gs = (...argv: string[]) => cli('-s=gs', ...argv, '--port', String(pc.port));
   try {
     await gs('open', '--pc');
     assert.match(await gs('call', 'SampleCanvas', 'TouchProbe.Say', 'hi', '3'), /^Ran: await game\.callMethod\('SampleCanvas', 'TouchProbe\.Say', \['hi', '3'\]\)\n- 값: "hi 3"\n- Snapshot:/);
     assert.match(await gs('set', 'StatusText', 'Text.text', 'x'), /^Ran: await game\.set\('StatusText', 'Text\.text', 'x'\)\n- 값: "x"/);
     assert.match(await gs('static-call', 'Sample.TouchProbe.Add', '2', '3'), /^Ran: await game\.callStatic\('Sample\.TouchProbe\.Add', \['2', '3'\]\)\n- 값: 5/);
+    assert.match(await gs('console', 'GiveGold', '500'), /^Ran: await game\.console\('GiveGold 500'\)\n- 출력: gold 500\nsaved\n- Snapshot:/);
+    assert.match(await gs('console', 'slomo 0.5'), /^Ran: await game\.console\('slomo 0\.5'\)\n- 출력: 없음\n- Snapshot:/);
+    await assert.rejects(gs('console', 'GiveGolddd', '500'), /^Error: 콘솔 명령이 없습니다: GiveGolddd 500$/);
+    await assert.rejects(gs('console'), /console <명령…> 형태여야 합니다/);
     assert.match(await gs('static-set', 'Sample.TouchProbe.Note', 'n'), /^Ran: await game\.setStatic\('Sample\.TouchProbe\.Note', 'n'\)\n- 값: "n"/);
     assert.equal(await gs('static-get', 'Sample.TouchProbe.Note'), "Ran: await game.getStatic('Sample.TouchProbe.Note')\n- 값: \"n\"");
     assert.equal(await gs('pref-set', 'lv', '3', '--type', 'int'), "Ran: await game.setPref('lv', '3', 'int')");

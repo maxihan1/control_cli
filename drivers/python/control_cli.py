@@ -490,6 +490,13 @@ class Game:
         """
         return self.send('search', {'value': value, 'next': next})
 
+    def console(self, command):
+        """콘솔 명령을 실행하고 그동안 찍힌 글자를 output 으로 준다. 게임이 만든 치트도 엔진 명령도 된다. 없는 명령이면 실패
+
+        command: 콘솔 창에 치는 그대로 — GiveGold 500 · slomo 0.5
+        """
+        return self.send('console', {'command': command})
+
     # ── 생성 끝 ──
 
 
