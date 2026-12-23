@@ -19,6 +19,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "Misc/OutputDeviceNull.h"
 #include "Misc/PackageName.h"
+#include "Misc/ScopeExit.h"
 #include "Nodes.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonReader.h"
@@ -226,18 +227,6 @@ namespace ControlCli
 			return S->SetPropertyValue(At, FName(*Text)), FString();
 		}
 		if (const FTextProperty* S = CastField<FTextProperty>(P)) return S->SetPropertyValue(At, FText::FromString(Text)), FString();
-		if (const FStructProperty* S = CastField<FStructProperty>(P); S && IsVector(S->Struct) && Text.StartsWith(TEXT("[")))
-		{
-			TArray<TSharedPtr<FJsonValue>> Many;
-			const TArray<const FNumericProperty*> Into = Axes(S->Struct);
-			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Many) || Many.Num() != Into.Num()) return Bad;
-			for (int32 i = 0; i < Into.Num(); ++i)
-			{
-				double V;
-				if (!Many[i]->TryGetNumber(V) || !Put(Into[i], Into[i]->ContainerPtrToValuePtr<void>(At), V)) return Bad;
-			}
-			return {};
-		}
 		if (const FObjectPropertyBase* O = CastField<FObjectPropertyBase>(P))
 		{
 			if (Text.IsEmpty() || Text == TEXT("null")) return O->SetObjectPropertyValue(At, nullptr), FString();
@@ -251,8 +240,28 @@ namespace ControlCli
 			if (!V || !V->IsA(O->PropertyClass)) return Bad;
 			return O->SetObjectPropertyValue(At, V), FString();
 		}
-		FOutputDeviceNull Quiet;
-		return P->ImportText_Direct(*Text, At, nullptr, PPF_None, &Quiet) ? FString() : Bad;
+		// 값이 여럿인 칸은 사본에 넣고 다 맞을 때만 옮긴다. 바로 넣으면 중간에 틀렸을 때 앞의 것만 바뀐 채 남는다
+		void* Made = P->AllocateAndInitializeValue();
+		ON_SCOPE_EXIT { P->DestroyAndFreeValue(Made); };
+		P->CopyCompleteValue(Made, At);
+		if (const FStructProperty* S = CastField<FStructProperty>(P); S && IsVector(S->Struct) && Text.StartsWith(TEXT("[")))
+		{
+			TArray<TSharedPtr<FJsonValue>> Many;
+			const TArray<const FNumericProperty*> Into = Axes(S->Struct);
+			if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Many) || Many.Num() != Into.Num()) return Bad;
+			for (int32 i = 0; i < Into.Num(); ++i)
+			{
+				double V;
+				if (!Many[i]->TryGetNumber(V) || !Put(Into[i], Into[i]->ContainerPtrToValuePtr<void>(Made), V)) return Bad;
+			}
+		}
+		else
+		{
+			FOutputDeviceNull Quiet;
+			if (!P->ImportText_Direct(*Text, Made, nullptr, PPF_None, &Quiet)) return Bad;
+		}
+		P->CopyCompleteValue(At, Made);
+		return {};
 	}
 
 	static TOptional<int32> LengthOf(const FProperty* P, const void* At, int32 Dim)

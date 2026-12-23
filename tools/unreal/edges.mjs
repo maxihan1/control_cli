@@ -141,7 +141,16 @@ test('숫자 칸은 들어가는 수만 받고 지수 표기도 제 값으로 �
   assert.equal(await game.set('Edge', 'Edge.Rate', '-.5'), -0.5);
   await game.set('Edge', 'Edge.UserNo', '1234567890123456789');
   assert.equal(await game.callMethod('Edge', 'Edge.UserNoText'), '1234567890123456789');
-  await fails(game.set('Edge', 'StaticMeshComponent.RelativeLocation', '[1,"2x",3]'), '아닙니다');
+});
+
+test('여러 값 가운데 하나라도 틀리면 아무것도 바꾸지 않는다', async () => {
+  for (const [prop, bad] of [['StaticMeshComponent.RelativeLocation', '[1,"2x",3]'], ['Edge.Cell', '[5,1.5]'], ['Edge.Cell', '[5,3000000000]'], ['Edge.Many', '(5,x)']]) {
+    const was = await game.get('Edge', prop);
+    await fails(game.set('Edge', prop, bad), '아닙니다');
+    assert.deepEqual(await game.get('Edge', prop), was, `${prop} ← ${bad}`);
+  }
+  assert.deepEqual(await game.set('Edge', 'Edge.Cell', '[5,-3]'), [5, -3]);
+  assert.deepEqual(await game.set('Edge', 'Edge.Many', '(5,6,7)'), [5, 6, 7]);
 });
 
 test('여럿일 수 있는 컴포넌트 · 위젯은 static 으로 읽지 않는다', async () => {

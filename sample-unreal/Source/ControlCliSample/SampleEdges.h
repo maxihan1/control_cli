@@ -155,6 +155,8 @@ public:
 	UPROPERTY() uint8 Level = 7;
 	UPROPERTY() float Rate = 7;
 	UPROPERTY() int64 UserNo = 7;
+	UPROPERTY() FIntPoint Cell = FIntPoint(7, 7);
+	UPROPERTY() TArray<int32> Many = { 7, 7 };
 	UPROPERTY() TMap<FIntPoint, int32> Cells = { { FIntPoint(1, 2), 10 }, { FIntPoint(3, 4), 20 } };
 	// 아직 불러오지 않은 에셋
 	UPROPERTY() TSoftObjectPtr<UStaticMesh> Later = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cone.Cone")));
