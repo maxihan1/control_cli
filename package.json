@@ -15,7 +15,8 @@
   "files": [
     "dist",
     "protocol",
-    "sdk/godot"
+    "sdk/godot",
+    "sdk/unreal"
   ],
   "scripts": {
     "build": "tsc",

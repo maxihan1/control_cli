@@ -677,6 +677,14 @@ test('instrument 는 --ref 가 없으면 이 CLI 판 tag 로 SDK 를 고정한�
   assert.ok((await readFile(join(root, 'Packages', 'manifest.json'), 'utf8')).includes(`?path=/sdk/unity#v${version}"`));
 });
 
+test('instrument 는 .uproject 가 있는 폴더에 Unreal 플러그인을 넣고, --ref 는 거절한다', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'instrument-cli-unreal-'));
+  await writeFile(join(root, 'Game.uproject'), '{"FileVersion":3}');
+  await assert.rejects(cli('instrument', root, '--ref', 'v1'), /Unreal SDK 는 이 CLI 에 실린 판/);
+  assert.match(await cli('instrument', root, '--relay', 'wss://relay.example.com'), /^Unreal SDK\(.*Plugins\/ControlCli[\s\S]*wss:\/\/relay\.example\.com/);
+  assert.match(await readFile(join(root, 'Game.uproject'), 'utf8'), /"ControlCli"/);
+});
+
 test('README 의 설치 예시 tag 는 이 CLI 판이다. 판을 올리면 같이 고친다', async () => {
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addInputReference, addPackage, godotSetting, instrument, instrumentGodot, packageUrl, shadowsFakeInput, INPUT_ASSEMBLY, PACKAGE, RELAY_FILE } from './instrument.js';
+import { addInputReference, addPackage, godotSetting, instrument, instrumentGodot, instrumentUnreal, packageUrl, shadowsFakeInput, uproject, INPUT_ASSEMBLY, PACKAGE, RELAY_FILE } from './instrument.js';
 
 test('패키지는 다른 의존을 남기고 고른 ref 로 더한다', () => {
   const out = addPackage({ dependencies: { 'com.unity.ugui': '2.0.0' } }, 'abc123');
@@ -112,4 +112,63 @@ test('Godot — 애드온을 넣고 autoload 를 한 줄로, relay 는 주면 �
   text = readFileSync(join(root, 'project.godot'), 'utf8');
   assert.doesNotMatch(text, /relay=/);
   assert.equal(godotSetting('[a]\n\nx=1\n', 'b', 'y', undefined), '[a]\n\nx=1\n');
+});
+
+function unrealProject(json: object = { FileVersion: 3 }): { root: string; file: string } {
+  const root = mkdtempSync(join(tmpdir(), 'instrument-unreal-'));
+  const file = join(root, 'Game.uproject');
+  writeFileSync(file, JSON.stringify(json, null, '\t'));
+  return { root, file };
+}
+
+test('Unreal. 플러그인을 넣고 .uproject 에 한 번만 켠다. 있던 플러그인과 칸은 그대로 둔다', () => {
+  const { root, file } = unrealProject({ FileVersion: 3, EngineAssociation: '5.9', Plugins: [{ Name: 'Niagara', Enabled: true }] });
+  instrumentUnreal(root);
+  instrumentUnreal(root);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {
+    FileVersion: 3,
+    EngineAssociation: '5.9',
+    Plugins: [{ Name: 'Niagara', Enabled: true }, { Name: 'ControlCli', Enabled: true }],
+  });
+  assert.ok(existsSync(join(root, 'Plugins', 'ControlCli', 'ControlCli.uplugin')));
+});
+
+test('Unreal. 꺼 둔 ControlCli 는 다시 켜고, 앞에 넣은 판의 파일은 남기지 않는다', () => {
+  const { root, file } = unrealProject({ Plugins: [{ Name: 'ControlCli', Enabled: false }] });
+  const old = join(root, 'Plugins', 'ControlCli', 'Source', 'Old.cpp');
+  mkdirSync(join(root, 'Plugins', 'ControlCli', 'Source'), { recursive: true });
+  writeFileSync(old, '');
+  instrumentUnreal(root);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).Plugins, [{ Name: 'ControlCli', Enabled: true }]);
+  assert.equal(existsSync(old), false);
+});
+
+test('Unreal. 에디터가 UTF-16 으로 저장한 .uproject(설명이 한글)도 같은 인코딩으로 다시 쓴다', () => {
+  const { root, file } = unrealProject();
+  writeFileSync(file, '\ufeff' + JSON.stringify({ Description: '리니지 라이크' }), 'utf16le');
+  instrumentUnreal(root);
+  const bytes = readFileSync(file);
+  assert.deepEqual([...bytes.subarray(0, 2)], [0xff, 0xfe]);
+  assert.deepEqual(JSON.parse(bytes.toString('utf16le').slice(1)), { Description: '리니지 라이크', Plugins: [{ Name: 'ControlCli', Enabled: true }] });
+});
+
+test('Unreal. relay 주소는 주면 Config/DefaultGame.ini 에 쓰고, 안 주면 그 줄만 지운다', () => {
+  const { root } = unrealProject();
+  const ini = join(root, 'Config', 'DefaultGame.ini');
+  instrumentUnreal(root);
+  assert.equal(existsSync(ini), false);
+  instrumentUnreal(root, 'ws://192.168.0.10:13101');
+  assert.match(readFileSync(ini, 'utf8'), /\[ControlCli\]\n\nRelay=ws:\/\/192\.168\.0\.10:13101\n$/);
+  writeFileSync(ini, '[/Script/EngineSettings.GeneralProjectSettings]\nProjectName=G\n\n' + readFileSync(ini, 'utf8'));
+  instrumentUnreal(root);
+  assert.doesNotMatch(readFileSync(ini, 'utf8'), /Relay=/);
+  assert.match(readFileSync(ini, 'utf8'), /ProjectName=G/);
+});
+
+test('Unreal. .uproject 가 없으면 Unreal 이 아니고, 둘이면 어느 것인지 물으며 멈춘다', () => {
+  const { root, file } = unrealProject();
+  assert.equal(uproject(root), file);
+  writeFileSync(join(root, 'Other.uproject'), '{}');
+  assert.throws(() => uproject(root), (e: Error) => e.message.includes('Game.uproject') && e.message.includes('Other.uproject'));
+  assert.equal(uproject(mkdtempSync(join(tmpdir(), 'instrument-none-'))), undefined);
 });

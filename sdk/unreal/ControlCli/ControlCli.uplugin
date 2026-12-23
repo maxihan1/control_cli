@@ -1,0 +1,20 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "control_cli",
+	"Description": "QA 빌드에서만 게임 안 127.0.0.1 에 포트를 열고 control_cli 명령을 받는다",
+	"Category": "Testing",
+	"CreatedBy": "maxihan1",
+	"CreatedByURL": "https://github.com/maxihan1/control_cli",
+	"CanContainContent": false,
+	"EnabledByDefault": false,
+	"Modules": [
+		{
+			"Name": "ControlCli",
+			"Type": "ClientOnlyNoCommandlet",
+			"LoadingPhase": "PreDefault",
+			"TargetConfigurationDenyList": [ "Shipping" ]
+		}
+	]
+}
