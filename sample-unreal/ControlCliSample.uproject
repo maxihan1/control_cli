@@ -1,0 +1,7 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Description": "control_cli standard screen",
+	"Modules": [ { "Name": "ControlCliSample", "Type": "Runtime", "LoadingPhase": "Default" } ],
+	"Plugins": [ { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] } ]
+}

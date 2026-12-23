@@ -1,0 +1,7 @@
+# 엔진이 만드는 것 · instrument 가 넣는 것 · Tools/make_maps.py 가 만드는 맵
+Binaries/
+Content/
+DerivedDataCache/
+Intermediate/
+Plugins/
+Saved/

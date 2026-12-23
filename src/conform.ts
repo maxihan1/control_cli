@@ -134,7 +134,33 @@ export const GODOT: Sample = {
   secondScroll: async (g) => (await g.get('SecondScroll', 'scroll_vertical')) as number,
 };
 
-const SAMPLES: Record<string, Sample> = { unity: UNITY, godot: GODOT };
+// Unreal 의 Bag 칸은 이름 없이 만든 위젯 넷이라 클래스 이름에 순번이 붙고, 버튼 글자는 자식 TextBlock 이다. 칸 주소는 [컴포넌트 · 위젯 클래스.]칸(sample-unreal/).
+export const UNREAL: Sample = {
+  engine: 'unreal',
+  roots: ['SampleCanvas', 'WorldCube'],
+  deep: '/SampleCanvas/IdInput',
+  ui: ['hidden'],
+  slot: (k) => `/SampleCanvas/Bag/Slot[${k % 4}]`,
+  slotOf: /\/Bag\/Slot\[(\d)\]\/Item$/,
+  slots: '//Bag/Slot',
+  lastSlot: '//Bag/Slot[-1]',
+  text: 'TextBlock.Text',
+  position: 'StaticMeshComponent.RelativeLocation',
+  listPos: 'ScrollList.VerticalNormalized',
+  byText: ['//*[@text=Login]', '/SampleCanvas/LoginButton/LoginLabel', '/SampleCanvas/LoginButton'],
+  loginButtons: ['/SampleCanvas/LoginButton'],
+  pointed: ['LoginButton', 'WorldCube'],
+  baseComponent: 'ContentWidget',
+  childLabel: ['/SampleCanvas/LoginButton', 'Login'],
+  textSet: ['StatusText'],
+  probe: 'TouchProbe',
+  probeType: '/Script/ControlCliSample.TouchProbe',
+  outputType: 'TextBlock',
+  sayArgs: ['String', 'int32'],
+  secondScroll: async (g) => (await g.get('SecondScroll', 'ScrollList.Offset')) as number,
+};
+
+const SAMPLES: Record<string, Sample> = { unity: UNITY, godot: GODOT, unreal: UNREAL };
 
 const typed = (target: string, want: string, ui?: Ui): Step => ({
   ui,
@@ -252,7 +278,7 @@ const padStep = (p: (typeof PADS)[number]): Step => ({
   },
 });
 
-// 표준 화면 — Unity 는 sample/Assets/Sample, Godot 는 sample-godot. 엔진마다 같은 이름 · 같은 반응을 만들고 이름 꼴은 s(Sample)에서.
+// 표준 화면 — Unity 는 sample/Assets/Sample, Godot 는 sample-godot, Unreal 은 sample-unreal. 엔진마다 같은 이름 · 같은 반응을 만들고 이름 꼴은 s(Sample)에서.
 const stepsFor = (s: Sample): Step[] => [
   {
     cmds: ['tree'],
