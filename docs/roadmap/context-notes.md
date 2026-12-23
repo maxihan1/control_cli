@@ -504,3 +504,12 @@
 - `JoystickButton16~19` 와 6 · 7 은 진짜 패드처럼 축 값과 누름을 함께 보낸다. 게임이 어느 쪽을 묶었든 닿는다
 - 패드 2~4번은 처음 쓸 때 장치를 꽂은 것으로 등록한다. 1번 플레이어의 입력에는 섞이지 않는다
 - `pointer` 의 down · up 만으로는 UMG 버튼이 눌리지 않는다. 버튼은 hover 와 capture 까지 본다. 누르기는 `click` 이다
+
+## 2026-12-23 — P7 6단계
+
+- 레벨 이름은 에셋 목록(`IAssetRegistry`)에서 `UWorld` 만 골라 찾는다. `SearchForPackageOnDisk` 는 패키징하면 맵이 파일로 없어 못 찾고, `GetFirstPackageByName` 은 이름이 같은 다른 에셋을 집을 수 있다
+- 더해 여는 레벨은 이름을 `<레벨>_ControlCli` 로 고정한다. 그래야 다시 열어도 저장된 Actor 의 `@id` 가 같다. 닫히는 중인 레벨은 다 치워질 때까지 열린 것으로 센다. 바로 다시 열 때 치우다 만 레벨을 되살리지 않기 위해서다
+- 로그의 `stack` 에는 로그 카테고리를 싣는다. Unreal 로그에는 호출 자리가 없고, 어디서 온 줄인지는 카테고리가 알려 준다
+- 시간 배율은 레벨을 하나로 바꾸면 1 로 돌아간다. Unreal 은 배율이 레벨 설정에 있어서다. 0 배로 두어도 입력과 명령은 받는다
+- `TargetPoint` 는 엔진이 게임에서 늘 숨기는 Actor 라 꺼진 것으로 센다. 샘플의 `SecondSaved` · `SecondMarker` 는 `StaticMeshActor` 로 바꿨다
+- 맵을 다시 만들 때 Python commandlet 안의 `delete_asset` 은 먹히지 않는다. `check.sh` 가 파일을 지우고 부른다

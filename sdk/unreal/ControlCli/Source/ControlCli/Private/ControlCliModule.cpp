@@ -2,6 +2,7 @@
 #include "Containers/Ticker.h"
 #include "Misc/CoreDelegates.h"
 #include "Modules/ModuleManager.h"
+#include "Records.h"
 #include "Server.h"
 
 class FControlCliModule : public IModuleInterface
@@ -12,6 +13,7 @@ class FControlCliModule : public IModuleInterface
 	virtual void StartupModule() override
 	{
 		if (GIsEditor || IsRunningCommandlet()) return;
+		ControlCli::StartRecords();
 		Server = MakeUnique<ControlCli::FServer>();
 		Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float)
 		{
@@ -25,6 +27,7 @@ class FControlCliModule : public IModuleInterface
 	{
 		FTSTicker::RemoveTicker(Ticker);
 		Server.Reset();
+		ControlCli::StopRecords();
 	}
 };
 

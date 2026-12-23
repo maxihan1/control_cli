@@ -1,4 +1,4 @@
-// 기록 — 번호를 붙여 최근 것만 들고 있다가 "이 번호 뒤"를 돌려준다(texts · changes 와, 뒤에 logs · errors · events)
+// 기록 — 번호를 붙여 최근 것만 들고 있다가 "이 번호 뒤"를 돌려준다(logs · errors · events · texts · changes)
 #pragma once
 
 #include "Answer.h"
@@ -26,6 +26,15 @@ namespace ControlCli
 	FString Mask(const FString& Text);
 	// UTC, ms 3자리
 	FString Stamp();
+
+	// 엔진 로그와 앱이 뒤로 갈 때의 알림을 받기 시작한다 · 그만 받는다
+	void StartRecords();
+	void StopRecords();
+	// type 은 Log · Warning · Error · Exception(Fatal), stack 에는 로그 카테고리가 온다
+	FJson LogsSince(int64 N);
+	FJson ErrorsSince(int64 N);
+	FJson EventsSince(int64 N);
+	void AddEvent(const TCHAR* Type, const TMap<FString, FString>& Fields = {});
 
 	// 화면 글자. 처음 부른 때부터 매 프레임 훑고, 그때 떠 있던 글자는 적지 않는다
 	FJson TextsSince(int64 N);

@@ -4,6 +4,9 @@
 #include "Blueprint/UserWidget.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/WidgetComponent.h"
+#include "Misc/CoreDelegates.h"
+#include "Misc/OutputDevice.h"
+#include "Misc/OutputDeviceRedirector.h"
 #include "Nodes.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Props.h"
@@ -57,6 +60,61 @@ namespace ControlCli
 	FString Stamp()
 	{
 		return FDateTime::UtcNow().ToIso8601();
+	}
+
+	// ── 로그 · 알림 ──
+
+	static FFeed Logs(TEXT("logs"), 500);
+	static FFeed Errors(TEXT("errors"), 200);
+	static FFeed Events(TEXT("events"), 200);
+
+	struct FLogDevice : FOutputDevice
+	{
+		virtual void Serialize(const TCHAR* Text, ELogVerbosity::Type Verbosity, const FName& Category) override
+		{
+			const int32 Level = Verbosity & ELogVerbosity::VerbosityMask;
+			if (Level == ELogVerbosity::NoLogging || Level > ELogVerbosity::Log) return;
+			const bool bError = Level <= ELogVerbosity::Error;
+			const auto Item = [&, At = Stamp(), Message = Mask(Text)]
+			{
+				FJson R = MakeShared<FJsonObject>();
+				R->SetStringField(TEXT("occurredAt"), At);
+				R->SetStringField(TEXT("type"), Level == ELogVerbosity::Fatal ? TEXT("Exception") : bError ? TEXT("Error") : Level == ELogVerbosity::Warning ? TEXT("Warning") : TEXT("Log"));
+				R->SetStringField(TEXT("message"), Message);
+				R->SetStringField(TEXT("stack"), Category.ToString());
+				return R;
+			};
+			Logs.Add(Item());
+			if (bError) Errors.Add(Item());
+		}
+		virtual bool CanBeUsedOnAnyThread() const override { return true; }
+		virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
+	};
+	static FLogDevice Device;
+
+	void StartRecords()
+	{
+		GLog->AddOutputDevice(&Device);
+		FCoreDelegates::ApplicationWillEnterBackgroundDelegate.AddLambda([] { AddEvent(TEXT("game.paused")); });
+		FCoreDelegates::ApplicationHasEnteredForegroundDelegate.AddLambda([] { AddEvent(TEXT("game.resumed")); });
+	}
+
+	void StopRecords()
+	{
+		if (GLog) GLog->RemoveOutputDevice(&Device);
+	}
+
+	FJson LogsSince(int64 N) { return Logs.Since(N); }
+	FJson ErrorsSince(int64 N) { return Errors.Since(N); }
+	FJson EventsSince(int64 N) { return Events.Since(N); }
+
+	void AddEvent(const TCHAR* Type, const TMap<FString, FString>& Fields)
+	{
+		FJson Item = MakeShared<FJsonObject>();
+		Item->SetStringField(TEXT("occurredAt"), Stamp());
+		Item->SetStringField(TEXT("type"), Type);
+		for (const TPair<FString, FString>& F : Fields) Item->SetStringField(F.Key, F.Value);
+		Events.Add(Item);
 	}
 
 	// ── 화면 글자 ──

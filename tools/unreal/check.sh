@@ -26,6 +26,7 @@ rsync -a --delete --exclude /Binaries --exclude /Content --exclude /DerivedDataC
 node "$CLI" instrument "$GAME" > /dev/null
 quiet build "$UE/Build/BatchFiles/Mac/Build.sh" ControlCliSampleEditor Mac Development -project="$PROJECT" -waitmutex
 if [ ! -f "$GAME/Content/Sample.umap" ] || [ "$GAME/Tools/make_maps.py" -nt "$GAME/Content/Sample.umap" ]; then
+  rm -f "$GAME/Content/Sample.umap" "$GAME/Content/Second.umap"
   quiet maps "$UE/Binaries/Mac/UnrealEditor-Cmd" "$PROJECT" -run=pythonscript -script="$GAME/Tools/make_maps.py" -unattended -nopause -nosplash -nullrhi -stdout -FullStdOutLogOutput
 fi
 [ "${1:-}" = --build ] && exit 0

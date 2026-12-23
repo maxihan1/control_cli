@@ -10,6 +10,9 @@
 #include "Nodes.h"
 #include "Props.h"
 #include "Records.h"
+#include "State.h"
+
+DEFINE_LOG_CATEGORY(LogControlCli);
 
 namespace ControlCli
 {
@@ -82,6 +85,16 @@ namespace ControlCli
 		return T.IsEmpty() ? R : Describe(T, false, Camera, R);
 	}
 
+	static bool bSdkLog = false;
+
+	static FAnswer SdkLog(const FJsonObject& C)
+	{
+		bSdkLog = Flag(C, TEXT("on"));
+		FJson R = Ok();
+		R->SetBoolField(TEXT("on"), bSdkLog);
+		return R;
+	}
+
 	static TArray<TSharedPtr<FJsonValue>> Args(const FJsonObject& C)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* V;
@@ -121,12 +134,23 @@ namespace ControlCli
 		{ TEXT("get"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return GetProp(N, Str(C, TEXT("prop"))); }); } },
 		{ TEXT("tap"), Gesture },
 		{ TEXT("key"), Key },
+		{ TEXT("screenshot"), [](const FJsonObject& C) -> FAnswer { return Screenshot(Str(C, TEXT("format"))); } },
+		{ TEXT("errors"), [](const FJsonObject& C) { return Since(C, ErrorsSince); } },
 		{ TEXT("layout"), [](const FJsonObject& C) -> FAnswer { return Layout(Str(C, TEXT("target"))); } },
 		{ TEXT("call"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return CallOn(N, Str(C, TEXT("method")), Args(C)); }); } },
 		{ TEXT("set"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return SetProp(N, Str(C, TEXT("prop")), Str(C, TEXT("value"))); }); } },
 		{ TEXT("static-call"), [](const FJsonObject& C) -> FAnswer { return CallStatic(Str(C, TEXT("method")), Args(C)); } },
 		{ TEXT("static-get"), [](const FJsonObject& C) -> FAnswer { return GetStatic(Str(C, TEXT("prop"))); } },
 		{ TEXT("static-set"), [](const FJsonObject& C) -> FAnswer { return SetStatic(Str(C, TEXT("prop")), Str(C, TEXT("value"))); } },
+		{ TEXT("pref-get"), [](const FJsonObject& C) -> FAnswer { return PrefGet(Str(C, TEXT("key")), Str(C, TEXT("type"))); } },
+		{ TEXT("pref-set"), [](const FJsonObject& C) -> FAnswer { return PrefSet(Str(C, TEXT("key")), Str(C, TEXT("value")), Str(C, TEXT("type"))); } },
+		{ TEXT("pref-delete"), [](const FJsonObject& C) -> FAnswer { return PrefDelete(Str(C, TEXT("key"))); } },
+		{ TEXT("pref-clear"), [](const FJsonObject&) -> FAnswer { return PrefClear(); } },
+		{ TEXT("timescale-get"), [](const FJsonObject&) -> FAnswer { return TimeScale(); } },
+		{ TEXT("timescale-set"), [](const FJsonObject& C) -> FAnswer { return SetTimeScale(C); } },
+		{ TEXT("scenes"), [](const FJsonObject&) -> FAnswer { return Levels(); } },
+		{ TEXT("scene-load"), [](const FJsonObject& C) -> FAnswer { return LoadLevel(Str(C, TEXT("name")), Str(C, TEXT("mode"))); } },
+		{ TEXT("scene-unload"), [](const FJsonObject& C) -> FAnswer { return UnloadLevel(Str(C, TEXT("name"))); } },
 		{ TEXT("find-all"), FindMany },
 		{ TEXT("find-at"), FindPoint },
 		{ TEXT("components"), [](const FJsonObject& C) { return On(C, [](UObject* N) { return Components(N); }); } },
@@ -144,6 +168,9 @@ namespace ControlCli
 		{ TEXT("tilt"), Tilt },
 		{ TEXT("pointer"), Pointer },
 		{ TEXT("input-reset"), ResetInput },
+		{ TEXT("logs"), [](const FJsonObject& C) { return Since(C, LogsSince); } },
+		{ TEXT("events"), [](const FJsonObject& C) { return Since(C, EventsSince); } },
+		{ TEXT("sdk-log"), SdkLog },
 		{ TEXT("texts"), [](const FJsonObject& C) { return Since(C, TextsSince); } },
 		{ TEXT("watch"), [](const FJsonObject& C) -> FAnswer { return Watch(Str(C, TEXT("target")), Str(C, TEXT("prop"))); } },
 		{ TEXT("changes"), [](const FJsonObject& C) { return Since(C, ChangesSince); } },
@@ -191,5 +218,33 @@ namespace ControlCli
 		if (!Limit.IsEmpty()) return Fail(Limit);
 		for (const FCommand& K : Commands) if (Name.Equals(K.Name, ESearchCase::CaseSensitive)) return K.Run(C);
 		return Fail(FString::Printf(TEXT("모르는 명령입니다: %s (%s)"), *Name, *FString::Join(Caps(), TEXT(" · "))));
+	}
+
+	void LogCommand(const FJsonObject& C, const FJson& Reply)
+	{
+		const FString Cmd = Str(C, TEXT("cmd"));
+		static const TSet<FString> Quiet = { TEXT("logs"), TEXT("events"), TEXT("errors"), TEXT("sdk-log"), TEXT("texts"), TEXT("changes") };
+		if (!bSdkLog || Quiet.Contains(Cmd)) return;
+		FString Line = TEXT("[ControlCli] ") + Cmd;
+		for (const TCHAR* K : { TEXT("target"), TEXT("to"), TEXT("name"), TEXT("method"), TEXT("prop"), TEXT("key") }) if (const FString V = Str(C, K); !V.IsEmpty()) Line += TEXT(" ") + V;
+		TArray<FString> Secrets;
+		for (const TCHAR* K : { TEXT("text"), TEXT("value") })
+		{
+			const FString V = Str(C, K);
+			if (V.IsEmpty()) continue;
+			Line += FString::Printf(TEXT(" %s=***"), K);
+			Secrets.Add(V);
+		}
+		const int32 Before = Secrets.Num();
+		for (const TSharedPtr<FJsonValue>& A : Args(C)) if (const FString V = ToText(A); !V.IsEmpty()) Secrets.Add(V);
+		if (Secrets.Num() > Before) Line += TEXT(" args=***");
+		if (Reply->GetBoolField(TEXT("ok"))) Line += TEXT(" — 성공");
+		else
+		{
+			FString Error = Str(*Reply, TEXT("error"));
+			for (const FString& S : Secrets) Error.ReplaceInline(*S, TEXT("***"), ESearchCase::CaseSensitive);
+			Line += TEXT(" — 실패: ") + Error;
+		}
+		UE_LOG(LogControlCli, Log, TEXT("%s"), *Line);
 	}
 }

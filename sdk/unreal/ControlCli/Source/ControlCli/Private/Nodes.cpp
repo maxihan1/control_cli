@@ -131,7 +131,7 @@ namespace ControlCli
 	{
 		if (IsGameClass(A->GetClass())) return false;
 		const FString Class = A->GetClass()->GetPathName();
-		if (Class.StartsWith(TEXT("/Script/Engine."))) return A->IsA<AInfo>() || A->IsA<AController>() || A->IsA<APlayerCameraManager>() || A->IsA<AHUD>() || A->IsA<ABrush>() || Class.EndsWith(TEXT(".ChaosDebugDrawActor"));
+		if (Class.StartsWith(TEXT("/Script/Engine."))) return A->IsA<AInfo>() || A->IsA<AController>() || A->IsA<APlayerCameraManager>() || A->IsA<AHUD>() || A->IsA<ABrush>() || A->GetFName() == TEXT("ChaosDebugDrawActor");
 		return !A->HasAnyFlags(RF_WasLoaded) || Class.StartsWith(TEXT("/Script/NavigationSystem."));
 	}
 

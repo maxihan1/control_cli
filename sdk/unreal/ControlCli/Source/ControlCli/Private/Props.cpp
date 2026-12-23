@@ -246,7 +246,7 @@ namespace ControlCli
 	}
 
 	// BP 구조체의 칸은 속성 이름 뒤에 번호가 붙어 있어 만든 사람이 적은 이름으로 견준다
-	static const FProperty* FieldOf(const UStruct* S, const FString& Name)
+	const FProperty* FieldOf(const UStruct* S, const FString& Name)
 	{
 		for (TFieldIterator<FProperty> It(S); It; ++It) if (It->GetAuthoredName().Equals(Name, ESearchCase::IgnoreCase)) return *It;
 		return nullptr;
@@ -466,7 +466,7 @@ namespace ControlCli
 
 	// ── 메서드 ──
 
-	static FString ToText(const TSharedPtr<FJsonValue>& V)
+	FString ToText(const TSharedPtr<FJsonValue>& V)
 	{
 		if (V->Type == EJson::String) return V->AsString();
 		if (V->Type == EJson::Boolean) return V->AsBool() ? TEXT("true") : TEXT("false");
@@ -476,7 +476,9 @@ namespace ControlCli
 			return D == FMath::TruncToDouble(D) ? LexToString(int64(D)) : FString::SanitizeFloat(D);
 		}
 		FString Out;
-		if (V->Type == EJson::Array) FJsonSerializer::Serialize(V->AsArray(), TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
+		const auto Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out);
+		if (V->Type == EJson::Array) FJsonSerializer::Serialize(V->AsArray(), Writer);
+		if (V->Type == EJson::Object) FJsonSerializer::Serialize(V->AsObject().ToSharedRef(), Writer);
 		return Out;
 	}
 

@@ -21,6 +21,10 @@ namespace ControlCli
 	// 이름의 앞 단어가 고르는 것 — 딸린 것의 클래스 줄기나 컴포넌트 이름이면 그것이고 앞 단어를 뗀다. 아니면 자신이다
 	UObject* PartOf(UObject* N, FString& Path);
 	TSharedPtr<FJsonValue> ToJson(const FProperty* P, const void* At);
+	// ToJson 이 준 값을 set · call 이 받는 글자로
+	FString ToText(const TSharedPtr<FJsonValue>& V);
+	// 이름으로 칸을 찾는다. 없으면 nullptr
+	const FProperty* FieldOf(const UStruct* S, const FString& Name);
 	// 게임을 도는 동안 하나씩만 있는 것 — 게임 인스턴스 · 모드 · 상태 · 첫 플레이어의 것 · 서브시스템
 	TArray<UObject*> Singles();
 }

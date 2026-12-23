@@ -10,7 +10,6 @@
 #include "Engine/Level.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/StaticMeshActor.h"
-#include "Engine/TargetPoint.h"
 #include "Engine/World.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
@@ -137,7 +136,7 @@ void ASecondScreen::BeginPlay()
 	FActorSpawnParameters P;
 	P.Name = TEXT("SecondMarker");
 	P.OverrideLevel = GetLevel();
-	GetWorld()->SpawnActor<ATargetPoint>(P);
+	GetWorld()->SpawnActor<AStaticMeshActor>(P);
 	if (!GetLevel()->IsPersistentLevel()) return;
 	Screen = CreateWidget<USecondCanvas>(GetWorld()->GetFirstPlayerController(), USecondCanvas::StaticClass(), TEXT("SecondCanvas"));
 	Screen->AddToViewport();

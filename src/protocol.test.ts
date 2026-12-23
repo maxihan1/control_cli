@@ -54,10 +54,7 @@ const UNREAL = join(import.meta.dirname, '..', 'sdk', 'unreal', 'ControlCli');
 test('Unreal SDK 의 명령 표 · 기능 · protocol 은 commands.json 과 같고 SdkVersion 은 .uplugin 의 VersionName 과 같다', () => {
   const src = readFileSync(join(UNREAL, 'Source', 'ControlCli', 'Private', 'Commands.cpp'), 'utf8');
   const names = (table: string) => new RegExp(`${table}\\[\\] = \\{([\\s\\S]*?)\\n\\s*\\};`).exec(src)?.[1].match(/^\s*(?:\{ )?TEXT\("[^"]+"\)/gm)?.map((s) => /"([^"]+)"/.exec(s)![1]) ?? [];
-  const caps = [...names('Commands'), ...names('Features')];
-  // P7 6단계까지는 아직 없는 명령이 있다. 있는 것은 차례까지 commands.json 과 같아야 한다.
-  assert.ok(caps.includes('ping'));
-  assert.deepEqual(caps, capsOf('unreal').filter((c) => caps.includes(c)), 'Commands.cpp 의 Commands · Features');
+  assert.deepEqual([...names('Commands'), ...names('Features')], capsOf('unreal'), 'Commands.cpp 의 Commands 뒤에 Features(Unity 전용 명령은 뺀다)');
   assert.equal(Number(/TEXT\("protocol"\), (\d+)/.exec(src)?.[1]), PROTOCOL.protocol, 'Commands.cpp ping 의 protocol');
   const plugin = JSON.parse(readFileSync(join(UNREAL, 'ControlCli.uplugin'), 'utf8')) as { VersionName: string };
   assert.equal(/SdkVersion = TEXT\("([^"]+)"\)/.exec(src)?.[1], plugin.VersionName);

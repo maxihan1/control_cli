@@ -34,6 +34,8 @@ namespace ControlCli
 			int32 Peer;
 			FString Line;
 			TFunction<void(const FString&)> Reply;
+			// Line 을 푼 것. JSON 이 아니면 비어 있다
+			FJson Command;
 			TFunction<FJson()> Later;
 		};
 

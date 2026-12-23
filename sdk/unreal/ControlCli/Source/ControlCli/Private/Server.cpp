@@ -6,14 +6,13 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Nodes.h"
-#include "Records.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
+#include "Records.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
-
-DEFINE_LOG_CATEGORY_STATIC(LogControlCli, Log, All);
+#include "State.h"
 
 namespace ControlCli
 {
@@ -93,6 +92,7 @@ namespace ControlCli
 			Peers.RemoveAt(i);
 		}
 		KeepReachable();
+		TickLevels();
 		TickRecords();
 		Run();
 		for (int32 i = Peers.Num() - 1; i >= 0; --i)
@@ -162,7 +162,7 @@ namespace ControlCli
 			if (Queue[0].Later) R = Queue[0].Later();
 			else
 			{
-				TSharedPtr<FJsonObject> C;
+				FJson& C = Queue[0].Command;
 				if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Queue[0].Line), C) || !C) R = Fail(TEXT("명령은 JSON 한 줄이어야 합니다 — {\"cmd\":\"ping\"}"));
 				else
 				{
@@ -174,6 +174,7 @@ namespace ControlCli
 			if (!R) return;
 			const FItem Done = MoveTemp(Queue[0]);
 			Queue.RemoveAt(0);
+			if (Done.Command) LogCommand(*Done.Command, R);
 			Done.Reply(Print(R));
 		}
 	}
