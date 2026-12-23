@@ -31,6 +31,7 @@ namespace ControlCli
 
 	void KeepReachable()
 	{
+		if (FSlateApplication::IsInitialized()) FSlateApplication::Get().SetHandleDeviceInputWhenApplicationNotActive(true);
 #if PLATFORM_MAC
 		const TSharedPtr<SWindow> W = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
 		if (W && W->GetNativeWindow()) static_cast<FCocoaWindow*>(W->GetNativeWindow()->GetOSWindowHandle())->bIsOnActiveSpace = true;

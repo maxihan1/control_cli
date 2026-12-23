@@ -153,6 +153,9 @@ namespace ControlCli
 
 	void FServer::Run()
 	{
+		// 명령이 게임의 대화창 같은 것을 띄우면 그 안에서 프레임이 돌아 다시 들어온다
+		if (bRunning) return;
+		const TGuardValue<bool> Guard(bRunning, true);
 		while (Queue.Num() > 0)
 		{
 			FJson R;

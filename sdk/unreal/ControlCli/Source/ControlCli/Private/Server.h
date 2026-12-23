@@ -47,5 +47,6 @@ namespace ControlCli
 		int32 LastId = 0;
 		// 받은 차례. 여러 프레임 걸리는 명령이 끝나야 다음을 꺼낸다
 		TArray<FItem> Queue;
+		bool bRunning = false;
 	};
 }

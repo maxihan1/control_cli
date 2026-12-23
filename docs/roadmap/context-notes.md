@@ -494,3 +494,13 @@
 - 게임 창이 지금 보는 데스크톱(Space)에 없으면 `find-at` 이 아무것도 못 찾았다. 3단계에서 통과한 줄이 11분 뒤 실패해서 알았다. 맥의 `FMacWindow::IsPointInWindow` 가 `bIsOnActiveSpace` 가 거짓이면 창 밖이라고 답한다. 입력도 같은 함수를 거치므로 그대로 두면 다른 데스크톱으로 옮겨 가는 순간 모든 입력이 안 먹는다. 이 값을 읽는 곳이 엔진에 이 함수 하나뿐이라 SDK 가 프레임마다 참으로 되돌린다(`KeepReachable`)
 - `ImportText_Direct` 는 없는 에셋 경로를 넣으면 실패하지 않고 null 을 넣는다. 객체 칸은 `StaticLoadObject` 로 직접 찾아 없으면 실패로 답한다
 - `Hidden` 인 위젯은 꺼진 것으로 센다. `set TextBlock.Visibility Hidden` 뒤에는 `--inactive` 로 찾아 되돌린다
+
+## 2026-12-23 — P7 5단계
+
+- 여러 프레임에 걸친 명령은 C++20 coroutine(`Script.h`)으로 쓴다. 단계 목록을 손으로 만드는 것보다 Godot SDK 의 `await` 와 같은 차례로 읽힌다
+- macOS 에서 창이 앞으로 나오는 곳은 `RoutePointerUpEvent` 다. 손가락이나 왼쪽 단추를 뗄 때마다 엔진이 앱을 앞으로 꺼낸다. 끄는 설정이 없다. 창이 다른 데스크톱(Space)에 있으면 화면이 그쪽으로 넘어간다. AppKit 함수를 가로채면 막을 수 있지만 맥에서만 나는 일이라 하지 않았다
+- 진짜 마우스를 움직이면 엔진이 커서를 다시 가져간다(`FSlateApplication::OnMouseMove`, 네 번째 이동부터). `mouse-move` 뒤에 사람이 마우스를 건드리면 hover 가 풀린다
+- Unreal 의 마우스 바퀴는 세로뿐이다. `scroll --dx` 는 조용히 넘기지 않고 실패로 답한다
+- `JoystickButton16~19` 와 6 · 7 은 진짜 패드처럼 축 값과 누름을 함께 보낸다. 게임이 어느 쪽을 묶었든 닿는다
+- 패드 2~4번은 처음 쓸 때 장치를 꽂은 것으로 등록한다. 1번 플레이어의 입력에는 섞이지 않는다
+- `pointer` 의 down · up 만으로는 UMG 버튼이 눌리지 않는다. 버튼은 hover 와 capture 까지 본다. 누르기는 `click` 이다

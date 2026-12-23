@@ -53,7 +53,7 @@ namespace ControlCli
 	// ── 화면 자리(View.cpp) — 화면 픽셀, 왼쪽 아래 0,0 ──
 
 	FIntPoint ScreenSize();
-	// macOS 는 지금 보는 데스크톱(Space)에 없는 창을 누를 수 없다고 본다. 게임은 거기서도 돌고 있어 프레임마다 누를 수 있게 둔다
+	// 창이 앞에 없어도 입력이 닿게 프레임마다 둔다. macOS 는 지금 보는 데스크톱(Space)에 없는 창을 누를 수 없다고 본다
 	void KeepReachable();
 	// 화면 자리를 Slate 가 쓰는 데스크톱 자리로
 	FVector2D ToDesktop(const FVector2D& At);

@@ -3,8 +3,15 @@
 
 #include "Answer.h"
 
+class UCameraComponent;
+
 namespace ControlCli
 {
+	// 명령의 칸 하나. 없으면 빈 글자
+	FString Str(const FJsonObject& C, const TCHAR* Key);
+	// camera 칸 — 비면 nullptr(주 카메라). 틀리면 이유를 돌려준다
+	FString CameraOf(const FJsonObject& C, const UCameraComponent*& Out);
+
 	FAnswer Handle(const FJsonObject& C);
 	FJson Ping();
 }

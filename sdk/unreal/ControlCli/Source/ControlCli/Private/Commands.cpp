@@ -3,6 +3,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Actor.h"
+#include "Input.h"
 #include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/EngineVersion.h"
@@ -15,7 +16,7 @@ namespace ControlCli
 	// sdk/unreal/ControlCli/ControlCli.uplugin 의 VersionName 과 같다(src/protocol.test.ts 가 본다)
 	static const TCHAR* const SdkVersion = TEXT("0.1.0");
 
-	static FString Str(const FJsonObject& C, const TCHAR* Key)
+	FString Str(const FJsonObject& C, const TCHAR* Key)
 	{
 		FString V;
 		C.TryGetStringField(Key, V);
@@ -29,8 +30,7 @@ namespace ControlCli
 		return V;
 	}
 
-	// camera 칸 — 비면 nullptr(주 카메라). 틀리면 이유를 돌려준다
-	static FString CameraOf(const FJsonObject& C, const UCameraComponent*& Out)
+	FString CameraOf(const FJsonObject& C, const UCameraComponent*& Out)
 	{
 		Out = nullptr;
 		const FString Address = Str(C, TEXT("camera"));
@@ -115,7 +115,12 @@ namespace ControlCli
 		{ TEXT("ping"), [](const FJsonObject&) -> FAnswer { return Ping(); } },
 		{ TEXT("tree"), [](const FJsonObject&) -> FAnswer { return Dump(); } },
 		{ TEXT("find"), FindOne },
+		{ TEXT("click"), Gesture },
+		{ TEXT("drag"), Gesture },
+		{ TEXT("type"), Type },
 		{ TEXT("get"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return GetProp(N, Str(C, TEXT("prop"))); }); } },
+		{ TEXT("tap"), Gesture },
+		{ TEXT("key"), Key },
 		{ TEXT("layout"), [](const FJsonObject& C) -> FAnswer { return Layout(Str(C, TEXT("target"))); } },
 		{ TEXT("call"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return CallOn(N, Str(C, TEXT("method")), Args(C)); }); } },
 		{ TEXT("set"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return SetProp(N, Str(C, TEXT("prop")), Str(C, TEXT("value"))); }); } },
@@ -127,6 +132,18 @@ namespace ControlCli
 		{ TEXT("components"), [](const FJsonObject& C) { return On(C, [](UObject* N) { return Components(N); }); } },
 		{ TEXT("members"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return Members(N, Str(C, TEXT("component"))); }); } },
 		{ TEXT("text-set"), [](const FJsonObject& C) { return On(C, [&C](UObject* N) { return SetText(N, Str(C, TEXT("target")), Str(C, TEXT("text"))); }); } },
+		{ TEXT("touch-down"), TouchDown },
+		{ TEXT("touch-move"), TouchNext },
+		{ TEXT("touch-up"), TouchNext },
+		{ TEXT("swipe"), Gesture },
+		{ TEXT("long-press"), Gesture },
+		{ TEXT("mouse-move"), Mouse },
+		{ TEXT("scroll"), Mouse },
+		{ TEXT("key-down"), Key },
+		{ TEXT("key-up"), Key },
+		{ TEXT("tilt"), Tilt },
+		{ TEXT("pointer"), Pointer },
+		{ TEXT("input-reset"), ResetInput },
 		{ TEXT("texts"), [](const FJsonObject& C) { return Since(C, TextsSince); } },
 		{ TEXT("watch"), [](const FJsonObject& C) -> FAnswer { return Watch(Str(C, TEXT("target")), Str(C, TEXT("prop"))); } },
 		{ TEXT("changes"), [](const FJsonObject& C) { return Since(C, ChangesSince); } },
@@ -138,6 +155,7 @@ namespace ControlCli
 		TEXT("rect"),
 		TEXT("nested"),
 		TEXT("keys"),
+		TEXT("multipad"),
 	};
 
 	static TArray<FString> Caps()
@@ -169,6 +187,8 @@ namespace ControlCli
 	{
 		FString Name;
 		C.TryGetStringField(TEXT("cmd"), Name);
+		const FString Limit = Limits(C);
+		if (!Limit.IsEmpty()) return Fail(Limit);
 		for (const FCommand& K : Commands) if (Name.Equals(K.Name, ESearchCase::CaseSensitive)) return K.Run(C);
 		return Fail(FString::Printf(TEXT("모르는 명령입니다: %s (%s)"), *Name, *FString::Join(Caps(), TEXT(" · "))));
 	}
