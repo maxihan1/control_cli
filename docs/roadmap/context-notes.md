@@ -477,3 +477,14 @@
 - 저장 값은 SaveGame 슬롯이다(plan.md 엔진 표 그대로). GameUserSettings.ini 도 봤지만 `pref-clear` 가 해상도 · 품질 설정까지 지운다. 게임 진행도 대부분 SaveGame 에 있다
 - `visible` 은 처음부터 넣는다. Godot 은 명세 대상이 아니라 뺐지만 Unreal 은 PC 호환성 점검에 쓸 가능성이 높고, 위젯 투명도와 자리만 보면 된다
 - 가상 패드(`pad`)는 뺐다. Unreal 에서 콘솔별 버튼 그림을 바꾸는 방법이 게임마다 다르다(CommonUI 를 쓰는지에 따라). 패드 버튼 키는 되므로 조작은 막히지 않는다
+
+## 2026-12-23 — P7 0단계 실측
+
+- 쓰고 버리는 플러그인과 게임으로 쟀다. 저장소에는 넣지 않았다. 결과 표와 걸린 시간은 p7-plan.md "0단계 결과"
+- `FSlateUser::OverrideCursor` 를 public 으로 적었던 것이 틀렸다(protected). 소스를 grep 으로만 보고 접근 제한자를 확인하지 않았다. 엔진이 같은 일을 하는 `UsePlatformCursorForCursorUser` 를 public 으로 주고 있어 커서 클래스를 따로 만들지 않아도 된다
+- 첫 hover 가 풀리는 이유. `FSceneViewport` 가 게임 시작 때 숨긴 커서를 첫 이동에서 `SetMousePos(MousePosBeforeHiddenDueToCapture)` 로 화면 가운데에 되돌린다. 창이 뒤에 있는 것과는 상관없다. 처음에는 뒤에 있어서 풀리는 줄 알았다가 `-LogCmds="LogSlate VeryVerbose"` 로 커서가 옮겨진 줄을 보고 알았다
+- 터치가 창을 앞으로 꺼내는 곳은 `FSlateApplication::RoutePointerDownEvent` 의 `PLATFORM_MAC` 부분이다. 끄는 설정이 없다
+- 새로 구운 앱의 첫 실행이 21~23초 뒤에 꺼지는 이유. `FEngineLoop::Exit` 이 `TPrecachePipelineCacheBase::WaitTasksComplete` 에서 기다린다. 그 앱의 Metal 캐시(`$(getconf DARWIN_USER_CACHE_DIR)<번들 id>`)를 지우면 21.3초로 다시 재현되고, 그다음부터는 바로 꺼진다
+- 로그 위치. 패키징한 앱은 샌드박스라 `~/Library/Containers/<번들 id>/Data/Library/Logs/<프로젝트>/<프로젝트>.log`, `-game` 은 `~/Library/Logs/<프로젝트>/<프로젝트>.log`
+- 맵은 Python commandlet 으로 만든다. `spawn_actor_from_object` 는 commandlet 에서 None 을 준다. `spawn_actor_from_class` 로 만들고 mesh 를 따로 넣는다. 같은 이름의 맵이 있으면 `new_level` 이 실패하니 먼저 지운다
+- Epic Games Launcher(20.3.3 · 20.3.13)가 이 맥에서 두 번 스스로 꺼졌다. 설치는 [Unreal Engine] 탭의 설치 버튼으로 시작해 16분 걸렸다(44GB)

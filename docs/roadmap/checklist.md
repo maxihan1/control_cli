@@ -135,8 +135,8 @@
 
 ### P7-A. macOS
 - [x] 설계 · 구현 계획 — [p7-plan.md](p7-plan.md). 2026-12-23 사용자 승인
-- [ ] 이 맥 준비 — Xcode 27.3 · UE 5.9.0 · Metal Toolchain
-- [ ] 0단계. 먼저 실측할 것 여섯 가지와 빌드 시간
+- [x] 이 맥 준비 — Xcode 27.3 · UE 5.9.0(`/Users/Shared/Epic Games/UE_5.9`, Android 옵션은 아직 없음) · Metal Toolchain
+- [x] 0단계. 먼저 실측할 것 여섯 가지와 빌드 시간 — 여섯 가지 다 된다. p7-plan.md "0단계 결과"
 - [ ] 1단계. Server · ping · `instrument` · caps 테스트
 - [ ] 2단계. 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh`
 - [ ] 3단계. 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout

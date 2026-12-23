@@ -2,7 +2,7 @@
 
 로드맵은 [plan.md](plan.md) P7, 할 일 체크는 [checklist.md](checklist.md) P7, 결정 이유는 [context-notes.md](context-notes.md) "P7 설계".
 
-상태. 2026-12-23 사용자가 승인했다("진행해"). 0단계부터 진행 중이다.
+상태. 2026-12-23 사용자가 승인했다("진행해"). 0단계를 끝냈고 1단계부터 진행 중이다.
 
 ## 왜
 
@@ -42,8 +42,8 @@ src/conform.ts                  UNREAL 이름 표
 4. **칸 주소** — `[컴포넌트.]칸[.칸…]`. `UPROPERTY` 를 따라 구조체 · 배열 `[i]` · Map `["키"]` 까지 간다. Getter · Setter 가 있으면 그쪽을 부른다(`TextBlock.Text` 를 쓰면 화면도 바뀐다). SceneComponent 자리 값은 쓴 뒤 transform 을 갱신한다
 5. **static** — Unreal 에는 static `UPROPERTY` 가 없다. 타입 이름이 Subsystem · GameInstance · GameMode · GameState · PlayerController 면 지금 살아 있는 것을, 아니면 클래스 기본 객체(CDO)를 읽고 쓴다. `static-call` 은 static `UFUNCTION` 이고 `WorldContextObject` 인자는 SDK 가 채운다. 그래서 `KismetSystemLibrary.ExecuteConsoleCommand` 로 콘솔 명령(치트)도 부를 수 있다
 6. **입력** — 플랫폼이 부르는 것과 같은 Slate 입구에 넣는다. 그래서 UMG · Enhanced Input · 옛 Input 이 다 같이 본다. 손가락 10~19 는 터치 0~9, 키는 Unity KeyCode 이름을 `FKey` 로 바꾼다. `JoystickButton*` 은 게임패드 키다
-7. **가짜 커서** — Slate 는 매 프레임 진짜 커서 자리로 hover 를 다시 센다. `mouse-move` 때 커서 객체를 SDK 것으로 바꾸고 `input-reset` 때 되돌린다. 사용자의 진짜 마우스는 움직이지 않는다
-8. **뒤에 있는 창** — `SetHandleDeviceInputWhenApplicationNotActive(true)` 를 켜고 `t.IdleWhenNotForeground` 를 0 으로 둔다
+7. **가짜 커서** — Slate 는 매 프레임 커서 자리로 hover 를 다시 센다. `mouse-move` 때 `UsePlatformCursorForCursorUser(false)` 로 엔진의 가짜 커서로 바꿔 그것만 옮기고, `input-reset` 때 되돌린다. 사용자의 진짜 마우스는 움직이지 않는다. 숨어 있던 커서가 첫 이동에서 제자리로 돌아가는 엔진 동작이 있어, 옮긴 뒤 자리가 다르거나 진짜 커서로 바뀌었으면 다음 프레임에 다시 옮긴다
+8. **뒤에 있는 창** — `SetHandleDeviceInputWhenApplicationNotActive(true)` 를 켜고 `t.IdleWhenNotForeground` 를 0 으로 둔다. macOS 에서는 터치할 때 게임 창이 앞으로 나온다(엔진이 맥의 클릭 관습을 따라 한다). 키 · 글자 · hover 는 뒤에 있는 채로 된다
 9. **type** — 입력칸에 초점을 주고 글자마다 문자 이벤트를 넣어 글자 수 제한과 `OnTextChanged` 거르기가 사람이 칠 때 차례로 돈다
 10. **레벨** — `scene-load` 는 `OpenLevel`, `add` 는 이름을 고정한 레벨 인스턴스다. `scenes` 는 World Partition 칸(자동으로 쪼갠 조각)을 빼고 센다
 11. **저장 값** — 키가 `슬롯/칸` 이면 그 SaveGame 슬롯의 칸을 읽고 쓴다. 슬롯이 없는 키는 SDK 전용 슬롯에 둔다. `pref-clear` 는 PlayerPrefs 처럼 슬롯을 모두 지운다
@@ -52,7 +52,8 @@ src/conform.ts                  UNREAL 이름 표
 14. **relay** — 엔진 `WebSockets` 모듈. Windows · Mac · Linux · Android · iOS 를 지원한다. 주소는 instrument 가 `Config/DefaultGame.ini` 의 `[ControlCli]` 에 쓴다
 15. **instrument** — Godot 처럼 CLI 에 실린 SDK 를 복사하므로 `--ref` 를 받지 않는다. `.uproject` 의 `Plugins` 에 `ControlCli` 를 켠다. Blueprint 만 쓴 프로젝트도 엔진 빌드 도구가 임시 C++ 타깃을 만들어 함께 굽는다
 16. **출시 빌드** — `.uplugin` 의 `TargetConfigurationDenyList` 에 Shipping 을 넣는다. 실수로 넣어도 출시 빌드에는 안 들어간다
-17. **판** — CLI 0.31.0 · Unreal SDK 0.1.0. Unity · Godot SDK 는 그대로다
+17. **끝낼 때** — 종료 요청이 오면 포트부터 닫는다. 새로 구운 앱의 첫 실행은 엔진이 셰이더 준비를 다 기다린 뒤에 꺼져 20초쯤 걸리는데, 그동안 새 명령이 꺼지는 게임에 붙지 않게 한다. 샘플은 `r.PSOPrecaching=0` 으로 이 기다림을 없앤다
+18. **판** — CLI 0.31.0 · Unreal SDK 0.1.0. Unity · Godot SDK 는 그대로다
 
 ## 고르지 않은 방법
 
@@ -66,7 +67,7 @@ src/conform.ts                  UNREAL 이름 표
 
 - 에디터 라벨은 Development 빌드에 남는다. `Actor.h` 의 `ACTOR_HAS_LABELS` 가 Debug · Development 에서 켜지고 `AActor::Serialize` 가 cook 때 라벨을 쓴다. Test 빌드에서는 빠져 엔진 이름으로 보인다
 - `FSlateApplication` 의 `OnTouchStarted` · `ProcessKeyDownEvent` · `ProcessKeyCharEvent` · `ProcessMouseMoveEvent` · `OnControllerButtonPressed` · `OnMotionDetected` 가 모두 public 이다. 터치는 창 인자가 없어도 된다
-- `FSlateUser::OverrideCursor` 가 public 이다. AutomationDriver 도 가짜 커서로 같은 일을 한다
+- 가짜 커서는 `FSlateApplication::UsePlatformCursorForCursorUser` 와 `FSlateUser::SetCursorPosition` 으로 쓴다. 처음에 적은 `OverrideCursor` 는 protected 라 컴파일에서 막혔다(0단계)
 - macOS Development 빌드의 기본 권한은 `Sandbox.Server` 라 포트를 열 수 있다. Shipping 은 `Sandbox.NoNet` 이다
 - `ISaveGameSystem::GetSaveGameNames` 로 슬롯 목록을 얻는다
 - `Apple_SDK.json` 은 Xcode 15.2~27.9 를 받는다
@@ -74,20 +75,20 @@ src/conform.ts                  UNREAL 이름 표
 
 ## 단계
 
-시간은 Claude 작업 기준 어림이고 사용자가 할 설치 · 로그인은 뺐다. 이 맥의 빌드 시간을 아직 재지 않아서 0단계가 끝나면 고친다.
+시간은 Claude 작업 기준 어림이고 사용자가 할 설치 · 로그인은 뺐다. 0단계에서 잰 빌드 시간(아래 "0단계 결과")으로 고쳤다.
 
-### P7-A. macOS (5시간쯤)
+### P7-A. macOS (남은 1~7단계 3시간쯤)
 
 | 단계 | 하는 일 | 확인 | 시간 |
 |---|---|---|---|
-| 0 | 작은 플러그인으로 아래 "먼저 실측할 것" 여섯 가지를 본다 | 여섯 가지마다 됨 · 안 됨과 빌드 시간을 맥락 노트에 적는다 | 40분 |
-| 1 | Server · ping · `instrument` · caps 테스트 | `npm test` 통과. `open --pc` 가 "unreal 5.9.0" 을 보인다 | 20분 |
-| 2 | 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` | conform 이 끝까지 돌고 뿌리 줄이 통과한다 | 25분 |
-| 3 | 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout | conform 의 tree · find · 선택자 · rect · 영구 id 줄 | 30분 |
-| 4 | 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts | conform 의 get · set · call · 칸 경로 · L1 · L2 · L3 · L5 줄 | 35분 |
-| 5 | 입력 전부 | conform 의 type · click · drag 와 C 줄 | 55분 |
-| 6 | 레벨 · 시간 배율 · 저장 값 · 로그 · 알림 · 스크린샷 | conform 의 나머지 A · D 줄 | 30분 |
-| 7 | 패키징한 앱 · 클라이언트 둘 · relay · 드라이버 · README · 판 · PR | 아래 "끝 기준" | 55분 |
+| 0 | 작은 플러그인으로 여섯 가지를 본다 | 아래 "0단계 결과" | 끝(20분) |
+| 1 | Server · ping · `instrument` · caps 테스트 | `npm test` 통과. `open --pc` 가 "unreal 5.9.0" 을 보인다 | 15분 |
+| 2 | 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` | conform 이 끝까지 돌고 뿌리 줄이 통과한다 | 20분 |
+| 3 | 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout | conform 의 tree · find · 선택자 · rect · 영구 id 줄 | 25분 |
+| 4 | 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts | conform 의 get · set · call · 칸 경로 · L1 · L2 · L3 · L5 줄 | 30분 |
+| 5 | 입력 전부 | conform 의 type · click · drag 와 C 줄 | 40분 |
+| 6 | 레벨 · 시간 배율 · 저장 값 · 로그 · 알림 · 스크린샷 | conform 의 나머지 A · D 줄 | 25분 |
+| 7 | 패키징한 앱 · 클라이언트 둘 · relay · 드라이버 · README · 판 · PR | 아래 "끝 기준" | 35분 |
 
 3~6단계는 패키징하지 않고 `UnrealEditor -game` 으로 띄워 확인한다. 패키징은 0단계와 7단계에서만 한다.
 
@@ -101,16 +102,18 @@ src/conform.ts                  UNREAL 이름 표
 
 UE 를 깐 Windows PC 가 정해지면 계획을 쓴다.
 
-## 먼저 실측할 것 (0단계)
+## 0단계 결과 (2026-12-23 · 이 맥 · M6 · macOS 27.3 · Xcode 27.3 · UE 5.9.0)
 
-1. Xcode 27.3 으로 C++ 플러그인이 든 게임이 `.app` 까지 구워지는지. 5.8.3 까지 깨지던 곳이다. 5.9.0 소스에는 고친 코드가 들어 있다(`AppleToolChain.cs` 가 xcodebuild 에 빈 표준 입력을 준다)
-2. 패키징한 앱이 `127.0.0.1:13100` 을 여는지
-3. 창이 뒤에 있을 때 터치 · 키가 닿는지
-4. 가짜 커서의 hover 가 다음 프레임에도 남는지
-5. 패키징한 앱에서 에디터 라벨이 읽히는지
-6. Blueprint 만 쓴 프로젝트에 instrument 한 뒤 패키징이 되는지
+| 물은 것 | 결과 |
+|---|---|
+| C++ 플러그인이 든 게임이 `.app` 까지 구워지나 | 된다. 5.8.3 까지 깨지던 마무리 단계도 통과했다 |
+| 패키징한 앱이 `127.0.0.1:13100` 을 여나 | 된다. 켠 뒤 3~5초 |
+| 창이 뒤에 있을 때 입력이 닿나 | 터치 · 키 · 글자 · hover 다 된다. 터치만 창을 앞으로 꺼낸다 |
+| 가짜 커서의 hover 가 남나 | 된다. 첫 이동은 한 번 더 옮겨야 한다. 커서를 바꾸는 방법은 처음 적은 것과 다르다(설계 7) |
+| 패키징한 앱에서 에디터 라벨이 읽히나 | 된다. 한글 라벨도 그대로다. 실행 중 만든 것은 `StaticMeshActor_2147482362` 처럼 나온다 |
+| Blueprint 만 쓴 프로젝트에 instrument 한 뒤 구워지나 | 된다. 엔진이 임시 C++ 타깃을 만든다 |
 
-하나라도 안 되면 그 항목의 설계를 고치고 사용자에게 알린 뒤 1단계로 간다.
+걸린 시간. C++ 증분 빌드 5초, 에디터 실행 첫 회 3분 45초 · 그다음 10초, `-game` 실행 6초, 패키징 첫 회 287초 · 그다음 97초.
 
 ## 맞출 수 없는 줄 (미실행 11)
 
@@ -131,5 +134,5 @@ UE 를 깐 Windows PC 가 정해지면 계획을 쓴다.
 - **reflection 한계** — `UPROPERTY` · `UFUNCTION` 이 아닌 C++ 멤버는 못 읽고 못 부른다. AltTester 와 같다
 - **Slate 로만 그린 UI** — UMG 를 쓰지 않은 화면은 트리와 찾기에 안 나온다. 스크린샷과 좌표 `tap` 만 된다. 그런 게임이 오면 더한다
 - **큰 맵** — Actor 가 수만 개면 `tree` 답이 커진다. 표준 화면으로는 안 드러난다. 실제 게임에서 재고 정한다
-- **엔진 에러 로그** — 엔진이 스스로 Error 를 남기면 conform 의 "errors 가 비었다" 줄이 깨진다. 0단계 로그에서 먼저 본다
+- **엔진 에러 로그** — 빈 프로젝트도 켤 때 엔진이 Error 를 둘 남긴다(`LogEnhancedInput` 의 `AppendTagsToInputMode` · `RemoveTagsFromInputMode`, 플레이어 입력 객체가 생기기 전). conform 의 "errors 가 비었다" 줄이 깨지므로 샘플은 `bEnableInputModeFiltering=False` 로 끈다. 2단계에서 확인한다
 - **창 크기** — 이 맥 내장 화면은 쓸 수 있는 높이가 863pt 다. 샘플 창은 540×800 안에서 겹치지 않게 배치한다. Godot 샘플(540×960)은 내장 화면에서 잘려 conform 한 줄이 실패한다
