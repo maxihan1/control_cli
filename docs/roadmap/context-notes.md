@@ -520,3 +520,13 @@
 - relay 에 한 PC 의 클라이언트 둘이 붙으면 첫째를 고를 수 없던 것은 엔진과 상관없는 CLI 결함이었다. 둘째의 key 가 첫째의 key 뒤에 `:13102` 를 붙인 것이라 `--game` 에 첫째 key 를 주면 늘 둘이 맞았다. key 가 그대로 맞으면 먼저 고른다
 - relay 의 기기 id 는 `GetDeviceId()` 이고, 그것이 비어 있는 PC 는 `GetLoginId()`(그 컴퓨터의 로그인 id)다
 - 드라이버 실측은 Python · Java 로 했다(둘 다 56/0/11). 이 맥에 dotnet · Robot 이 없어 C# · Robot 은 CI `drivers` 잡이 가짜 표준 화면으로 본다
+
+## 2026-12-23 — P7-A 코드 리뷰
+
+- PR 전 리뷰에서 나온 19개를 엔진 소스로 확인해 모두 고쳤다. conform 은 표준 화면만 봐서 하나도 못 잡았다. 그래서 Unreal 만의 경우를 샘플에 넣고(`SampleEdges.h`, `static-call Edge.Make` 로 부를 때만 생긴다) `tools/unreal/edges.mjs` 17개로 남겼다. 고치기 전 코드에서 모두 실패하는 것을 먼저 봤다
+- 게임을 죽이던 것 셋. 에셋 경로 형식이 아닌 글자를 `StaticLoadObject` 에 넘기면(`//BP_Enemy`) 엔진이 Fatal 을 낸다. 1024자 이상을 `FName` 으로 만들어도 죽는다. 찾기만 할 때는 `FNAME_Find` 로 만든다. 저장된 값이 빈 Getter 객체 칸을 지나 `set` 할 때는 경로를 두 번 따라가던 것을 한 번으로 합쳤다
+- 게임이 `[Online.HttpManager https]` 허용 목록을 두면 `IWebSocket::Connect` 안에서 바로 실패 알림이 온다. 그때 소켓을 놓으면 엔진이 해제된 메모리를 만진다. 이 맥에서는 되풀이해도 죽지 않았지만 `Connect` 가 끝날 때까지 들고 있게 고쳤다
+- Getter · Setter 는 참거짓을 첫 바이트에 주고받는다. 비트로 저장하는 칸(`uint8 bIsEnabled:1`)은 자리가 달라 옮겨 적어야 한다. 그대로 읽으면 `bIsEnabled` 가 늘 false 다
+- 월드에 놓인 `WidgetComponent` 의 위젯은 제 그림판(가상 창) 기준 좌표를 갖는다. 엔진의 `GetLocalHitLocation` 을 거꾸로 풀어 카메라로 비춘다. 게임이 `bReceiveHardwareInput` 을 켜 둔 판은 `click` 도 된다. 원통으로 휜 판은 자리를 주지 않는다
+- 화면에서 뗀 위젯은 다음 GC(기본 60초)까지 살아 있다. `watch` 는 그려지지 않는 위젯을 없어진 것으로 보고 다시 찾는다. 찾는 데 든 시간의 20배를 쉬어 큰 맵에서도 프레임을 5% 넘게 쓰지 않는다
+- 엔진은 에디터 바이너리로 띄운 게임이 죽으면 로그를 Epic 으로 보낸다(기본값이 켜짐). 로그에 컴퓨터 이름과 경로가 든다. `check.sh` 는 `bSendUnattendedBugReports=False` 로 끈다. 게임을 일부러 죽이는 시험은 그 인자를 붙여 띄운다

@@ -144,6 +144,7 @@
 - [x] 5단계. 입력 전부 — 이 맥 `-game` conform 통과 44 · 실패 0. 마우스 단추 · 패드 2번 · 스틱 음수 · 잠긴 입력칸 · 한도 넘는 값은 직접 물어 확인
 - [x] 6단계. 레벨 · 시간 배율 · 저장 값 · 로그 · 알림 · 스크린샷 — 이 맥 `-game` conform 통과 56 · 실패 0 · 미실행 11(목표와 같다). `protocol.test` 는 `commands.json` 과 완전히 같은지 본다
 - [x] 7단계. 패키징한 앱 `conform` "통과 56 · 실패 0 · 미실행 11" · 클라이언트 둘 · relay · 드라이버 · README — 둘째 클라이언트(13102)와 Python · Java 드라이버도 56/0/11, relay 는 55/0/12(직접 연결에서만 되는 HTTP 줄 하나 차이). Blueprint 만 쓴 프로젝트도 instrument → 패키징 → `open --pc` → `tree` 확인
+- [x] PR 전 코드 리뷰 — 나온 19개를 엔진 소스로 확인해 고치고, conform 이 못 보는 Unreal 만의 경우 17개를 `tools/unreal/edges.mjs` 로 남겼다. 소스로 띄운 게임과 패키징한 앱에서 모두 통과(2026-12-23)
 
 ### P7-B. Android
 - [ ] Android Studio · SDK 36 · NDK r27c(라이선스 동의는 사용자)

@@ -89,10 +89,10 @@ node /tmp/control_cli/dist/main.js instrument <Unreal 프로젝트 폴더> [--re
 명령은 `pad`(콘솔별 가상 패드)만 빼고 다 된다. Unity 와 뜻이 다른 것은 이렇다.
 
 - **주소** — Actor 는 에디터 이름, 위젯은 디자이너에서 붙인 이름이다. 실행 중에 만든 것은 `BP_Enemy_C_2147482345` 처럼 켤 때마다 바뀌는 번호를 떼고 `BP_Enemy` 로 부른다. 같은 이름이 여럿이면 `[순번]` 이 붙는다. 위젯을 감싼 뿌리 패널은 주소에 안 나온다. Slate 로만 그린 화면(UMG 를 쓰지 않은 것)은 트리에 없어 스크린샷과 좌표 `tap` 만 된다
-- **꺼짐** — 숨긴 Actor, `Collapsed` · `Hidden` 인 위젯, `WidgetSwitcher` 에서 지금 탭이 아닌 것
+- **꺼짐** — 숨긴 Actor, `Collapsed` · `Hidden` 인 위젯, `WidgetSwitcher` 에서 지금 탭이 아닌 것. 숨긴 Actor 에 붙은 Actor 는 엔진이 그대로 그리므로 켜진 것이다(주소에서 숨긴 부모가 빠진다)
 - **선택자** — `@tag` 는 Actor Tags, `@layer` 는 충돌 프리셋 이름, `@component` 는 붙은 컴포넌트와 그 부모 클래스 이름
 - **칸** — `[컴포넌트 · 위젯 클래스.]칸[.칸…]`. `TextBlock.Text` · `StaticMeshComponent.RelativeLocation.Z` · `BP_Player.Stats["STR"]`. Blueprint 변수는 다 보이고, C++ 는 `UPROPERTY` 만 보인다. 메서드도 Blueprint 함수와 `UFUNCTION` 만 부른다. C++ 클래스 이름은 앞의 `A` · `U` 를 뺀다
-- **static** — 타입이 GameInstance · GameMode · GameState · PlayerController · Subsystem 이면 지금 살아 있는 것을 본다(`BP_GameInstance.Gold`). 함수 모음(`KismetSystemLibrary.GetEngineVersion`)은 그대로 부른다. 월드를 받는 인자(`WorldContextObject`)는 SDK 가 채우니 빼고 적는다
+- **static** — 타입이 GameInstance · GameMode · GameState · PlayerController · Subsystem 이면 지금 살아 있는 것을 본다(`BP_GameInstance.Gold`). 함수 모음(`KismetSystemLibrary.GetEngineVersion`)은 그대로 부른다. 월드를 받는 인자(`WorldContextObject`)는 SDK 가 채우니 빼고 적는다. 지금 살아 있지 않은 것과 여럿일 수 있는 Actor 는 실패로 답한다. 그런 것은 트리의 주소로 `get` · `set` 한다
 - **장면** — 레벨이다. 이름은 `.umap` 파일 이름이나 전체 이름(`/Game/Maps/Shop`). World Partition 이 자동으로 쪼갠 조각은 세지 않는다
 - **저장 값** — 키가 `슬롯/칸` 이면 게임이 저장한 SaveGame 슬롯의 칸이다(`pref-set Slot1/Gold 500`). 게임이 그 슬롯을 다시 불러와야 화면에 보인다. 슬롯이 없는 키는 SDK 전용 슬롯에 둔다. `pref-clear` 는 게임의 슬롯까지 모두 지운다
 - **시간 배율** — 레벨을 바꾸면 1 로 돌아간다. 엔진이 배율을 레벨에 두기 때문이다
@@ -619,7 +619,7 @@ python3 tools/unity-compile-check/check.py 6000.0   # SDK · 샘플을 입력 �
 컴파일 검사는 Unity 라이선스 없이 PR 마다 돈다(`.github/workflows/sdk-compile.yml`). 로그의 `== <판> · <입력>` 줄에 SDK 에 켜진 정의(`CONTROL_CLI_TMP` · `CONTROL_CLI_INPUTSYSTEM` …)가 찍힌다.
 `sdk/unity/` 에 파일을 더하면 `.meta` 도 같이 넣는다 — git 으로 받은 UPM 패키지는 Unity 가 `.meta` 를 못 만든다(`src/sdk-meta.test.ts` 가 잡는다).
 명령을 더하거나 바꾸면 `protocol/commands.json` 과 Unity SDK 의 `Caps`(`sdk/unity/Runtime/ControlServer.cs`) · Godot SDK 의 `CAPS`(`sdk/godot/addons/control_cli/control_cli.gd`) · Unreal SDK 의 명령 표(`sdk/unreal/ControlCli/Source/ControlCli/Private/Commands.cpp`)를 같이 고친다 — `src/protocol.test.ts` 가 잡는다.
-Unreal 은 CI 가 없다. 고치면 이 맥에서 `tools/unreal/check.sh` 를 돌린다. 샘플(`sample-unreal/`)에 SDK 를 넣어 빌드하고 띄워 conform 까지 한다(20초쯤). `--package` 는 macOS 앱으로 패키징해 돌린다(처음 5분, 다음부터 2분쯤). 엔진 위치는 `UE_ROOT`(기본 `/Users/Shared/Epic Games/UE_5.9`)로 바꾼다.
+Unreal 은 CI 가 없다. 고치면 이 맥에서 `tools/unreal/check.sh` 를 돌린다. 샘플(`sample-unreal/`)에 SDK 를 넣어 빌드하고 띄워 conform 과 `tools/unreal/edges.mjs`(conform 이 안 보는 Unreal 만의 경우)까지 한다(30초쯤). `--package` 는 macOS 앱으로 패키징해 돌린다(처음 5분, 다음부터 2분쯤). 엔진 위치는 `UE_ROOT`(기본 `/Users/Shared/Epic Games/UE_5.9`)로 바꾼다.
 Godot 은 CI 가 받는다(이 맥에도 `/Applications/Godot.app` 4.7.2 가 있다) — `godot.yml` 이 xvfb 위에서 표준 화면을 띄워 conform 하고, macOS 앱 · 웹을 결과물로 굽는다. 이 맥에서는 `gh run download <run> -n godot-sample-4.7.2` 로 받아 `open --pc --app <…>/control-cli-sample.app`, 웹은 `python3 -m http.server` 로 열고 `?controlcli=ws://127.0.0.1:13101` 뒤 `open --relay --game control-cli-sample`(늦추기를 끈 Chrome — 「루프 — relay」 WebGL 과 같은 명령).
 
 ## License
