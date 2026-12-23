@@ -4,12 +4,23 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
+#include "Subsystems/GameInstanceSubsystem.h"
 #include "SampleGame.generated.h"
 
 class UInputAction;
 class UInputMappingContext;
 class USecondCanvas;
 class UTouchProbe;
+
+// 게임을 도는 동안 하나뿐이고 레벨을 바꿔도 남는다. conform 의 static-get · static-set 이 이 칸을 본다
+UCLASS()
+class USampleState : public UGameInstanceSubsystem
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY() FString Note;
+};
 
 UCLASS()
 class ASampleGameMode : public AGameModeBase
@@ -18,6 +29,9 @@ class ASampleGameMode : public AGameModeBase
 
 public:
 	ASampleGameMode();
+
+	// 콘솔에 치는 치트. 답은 콘솔 창에만 나온다(edges.mjs)
+	UFUNCTION(Exec) void EdgeGold(int32 Add);
 };
 
 UCLASS()

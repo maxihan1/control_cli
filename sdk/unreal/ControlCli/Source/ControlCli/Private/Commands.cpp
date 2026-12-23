@@ -3,10 +3,12 @@
 
 #include "Camera/CameraComponent.h"
 #include "GameFramework/Actor.h"
+#include "HAL/PlatformOutputDevices.h"
 #include "Input.h"
 #include "Misc/App.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/EngineVersion.h"
+#include "Misc/Paths.h"
 #include "Nodes.h"
 #include "Props.h"
 #include "Records.h"
@@ -17,7 +19,7 @@ DEFINE_LOG_CATEGORY(LogControlCli);
 namespace ControlCli
 {
 	// sdk/unreal/ControlCli/ControlCli.uplugin 의 VersionName 과 같다(src/protocol.test.ts 가 본다)
-	static const TCHAR* const SdkVersion = TEXT("0.1.0");
+	static const TCHAR* const SdkVersion = TEXT("0.2.0");
 
 	FString Str(const FJsonObject& C, const TCHAR* Key)
 	{
@@ -80,10 +82,17 @@ namespace ControlCli
 		const UCameraComponent* Camera;
 		const FString Problem = CameraOf(C, Camera);
 		if (!Problem.IsEmpty()) return Fail(Problem);
-		const FTrail T = FindAt(At, Camera);
+		bool bPasses;
+		const TArray<FTrail> All = FindAt(At, Camera, bPasses);
 		FJson R = Ok();
-		R->SetBoolField(TEXT("found"), T.Num() > 0);
-		return T.IsEmpty() ? R : Describe(T, false, Camera, R);
+		R->SetBoolField(TEXT("found"), All.Num() > 0);
+		if (All.IsEmpty()) return R;
+		TArray<TSharedPtr<FJsonValue>> Under;
+		FLevels Known;
+		for (int32 i = 1; i < All.Num(); ++i) Under.Add(MakeShared<FJsonValueString>(PathOf(All[i], false, &Known)));
+		if (Under.Num() > 0) R->SetArrayField(TEXT("under"), Under);
+		if (bPasses) R->SetBoolField(TEXT("passes"), true);
+		return Describe(All[0], false, Camera, R, &Known);
 	}
 
 	static bool bSdkLog = false;
@@ -176,6 +185,7 @@ namespace ControlCli
 		{ TEXT("watch"), [](const FJsonObject& C) -> FAnswer { return Watch(Str(C, TEXT("target")), Str(C, TEXT("prop"))); } },
 		{ TEXT("changes"), [](const FJsonObject& C) { return Since(C, ChangesSince); } },
 		{ TEXT("search"), [](const FJsonObject& C) -> FAnswer { return Search(Str(C, TEXT("value")), Flag(C, TEXT("next"))); } },
+		{ TEXT("console"), [](const FJsonObject& C) -> FAnswer { return Console(Str(C, TEXT("command"))); } },
 	};
 
 	// protocol/commands.json 의 features
@@ -205,6 +215,9 @@ namespace ControlCli
 		R->SetStringField(TEXT("engineVersion"), FEngineVersion::Current().ToString(EVersionComponent::Patch));
 		R->SetStringField(TEXT("sdkVersion"), SdkVersion);
 		R->SetNumberField(TEXT("protocol"), 2);
+		// 게임이 죽으면 CLI 가 이 둘로 이유를 찾는다(이 컴퓨터의 게임일 때)
+		R->SetNumberField(TEXT("pid"), FPlatformProcess::GetCurrentProcessId());
+		R->SetStringField(TEXT("log"), FPaths::ConvertRelativePathToFull(FPlatformOutputDevices::GetAbsoluteLogFilename()));
 		TArray<TSharedPtr<FJsonValue>> Names;
 		for (const FString& N : Caps()) Names.Add(MakeShared<FJsonValueString>(N));
 		R->SetArrayField(TEXT("caps"), Names);

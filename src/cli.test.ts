@@ -1,6 +1,7 @@
 // CLI 를 가짜 디바이스 팜 · 가짜 게임에 붙여 잡기 → 열기 → 액션 → Ran 줄 → 닫기 → 놓기를 돌려 본다
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
@@ -450,14 +451,69 @@ test('알림 명령 — logs · events · texts · changes 는 번호 뒤만 JSO
   }
 });
 
+test('PC 게임이 죽으면 엔진 로그에서 이유를 찾아 알리고, 못 찾으면 꺼진 것만 알린다', async () => {
+  const g = new FakeGame([node('Hud')]);
+  const log = join(dir, 'Game.log');
+  // macOS 와 Windows 는 줄 앞에 붙는 것과 빈 줄 자리가 다르다. macOS 는 check · Fatal 의 이유를 appError 줄에만 제대로 적는다
+  const mac = '[2026.12.23-08.14.50:588][103]LogMac: ';
+  const win = '[2026.12.23-08.14.50:588][103]LogWindows: Error: ';
+  const signal = `${mac}=== Critical error: ===\nSIGSEGV: invalid attempt to access memory at address 0x3\n\n${mac}\n0x07064a9c libGame.dylib!UBoss::Hit() [Boss.cpp:12]\n`;
+  const cases: [string, string, string][] = [
+    ['mac-signal', signal, 'SIGSEGV: invalid attempt to access memory at address 0x3'],
+    ['mac-check', `${mac}Error: appError called: Assertion failed: Boss != nullptr [File:./Boss.cpp] [Line: 12] \nBoss is missing\n\n\n${signal}`, 'Assertion failed: Boss != nullptr [File:./Boss.cpp] [Line: 12] Boss is missing'],
+    ['win', ['=== Critical error: ===', '', 'Fatal error!', '', 'Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000000', '', '[Callstack] 0x00007ff6 Game.exe!UBoss::Hit()'].map((l) => `${win}${l}\r\n`).join(''), 'Unhandled Exception: EXCEPTION_ACCESS_VIOLATION reading address 0x0000000000000000'],
+  ];
+  const opened = async (name: string) => {
+    const pc = await fakeTcp(g);
+    await cli(`-s=${name}`, 'open', '--pc', '--port', String(pc.port));
+    await new Promise((ok) => pc.server.close(ok));
+    return () => cli(`-s=${name}`, 'errors').then(() => 'ok', (e: Error) => e.message);
+  };
+  for (const [name, text, why] of cases) {
+    g.process = { pid: process.pid, log };
+    await writeFile(log, 'LogInit: hello\n');
+    const asked = await opened(name);
+    assert.match(await asked(), /^게임 포트 \d+ 에 붙지 못했습니다/, '살아 있는 게임이면 하던 말을 한다');
+    await writeFile(log, `LogInit: hello\n${text}`);
+    assert.equal(await asked(), `게임이 죽었습니다 — ${why} (${log})`);
+  }
+  // 앱 전용 폴더의 로그는 읽지 않는다. 읽으면 macOS 가 창을 띄워 묻고 그동안 멈춘다
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  g.process = { pid: gone, log: '/Users/qa/Library/Containers/com.game/Data/Library/Logs/Game/Game.log' };
+  assert.equal(await (await opened('gone'))(), `게임이 꺼졌습니다(프로세스 ${gone}) — 로그: ${g.process.log}${process.platform === 'darwin' ? '. 오류로 죽었으면 macOS 가 보고서를 쓰는 10초쯤 뒤 아무 명령이나 다시 하면 이유가 나옵니다' : ''}`);
+});
+
+test('게임을 따로 띄우고 끝나는 실행기로 열어도 게임이 답할 때까지 기다리고, 그 뒤 게임이 살아 있는데 꺼졌다고 하지 않는다', { skip: WIN && '셸 스크립트를 실행기 삼는다' }, async () => {
+  const app = join(dir, 'launcher.sh');
+  await writeFile(app, '#!/bin/sh\nexit 0\n');
+  await chmod(app, 0o755);
+  const spare = await fakeTcp(new FakeGame([node('Hud')]));
+  await new Promise((ok) => spare.server.close(ok));
+  // 실행기가 끝나고 0.1초 뒤에 게임이 포트를 연다
+  const late = new Promise<Awaited<ReturnType<typeof fakeTcp>>>((ok) => setTimeout(() => void fakeTcp(new FakeGame([node('Hud')]), spare.port).then(ok), 100));
+  const { openWaitMs } = TIMING;
+  TIMING.openWaitMs = 5000;
+  const opened = await cli('-s=launcher', 'open', '--pc', '--app', app, '--port', String(spare.port)).catch((e: Error) => e.message);
+  TIMING.openWaitMs = openWaitMs;
+  await new Promise(async (ok) => (await late).server.close(ok));
+  assert.match(opened, /^세션 launcher 열림/);
+  await assert.rejects(cli('-s=launcher', 'errors'), /게임 포트 \d+ 에 붙지 못했습니다/);
+});
+
 test('게임 상태 명령 — Ran 줄이 kit 의 game.* 이름 · 인자 꼴로 찍힌다', async () => {
-  const pc = await fakeTcp(standardScreen());
+  const screen = standardScreen();
+  screen.consoleCommands = { GiveGold: (n) => `gold ${n}\nsaved`, slomo: () => '' };
+  const pc = await fakeTcp(screen);
   const gs = (...argv: string[]) => cli('-s=gs', ...argv, '--port', String(pc.port));
   try {
     await gs('open', '--pc');
     assert.match(await gs('call', 'SampleCanvas', 'TouchProbe.Say', 'hi', '3'), /^Ran: await game\.callMethod\('SampleCanvas', 'TouchProbe\.Say', \['hi', '3'\]\)\n- 값: "hi 3"\n- Snapshot:/);
     assert.match(await gs('set', 'StatusText', 'Text.text', 'x'), /^Ran: await game\.set\('StatusText', 'Text\.text', 'x'\)\n- 값: "x"/);
     assert.match(await gs('static-call', 'Sample.TouchProbe.Add', '2', '3'), /^Ran: await game\.callStatic\('Sample\.TouchProbe\.Add', \['2', '3'\]\)\n- 값: 5/);
+    assert.match(await gs('console', 'GiveGold', '500'), /^Ran: await game\.console\('GiveGold 500'\)\n- 출력: gold 500\nsaved\n- Snapshot:/);
+    assert.match(await gs('console', 'slomo 0.5'), /^Ran: await game\.console\('slomo 0\.5'\)\n- 출력: 없음\n- Snapshot:/);
+    await assert.rejects(gs('console', 'GiveGolddd', '500'), /^Error: 콘솔 명령이 없습니다: GiveGolddd 500$/);
+    await assert.rejects(gs('console'), /console <명령…> 형태여야 합니다/);
     assert.match(await gs('static-set', 'Sample.TouchProbe.Note', 'n'), /^Ran: await game\.setStatic\('Sample\.TouchProbe\.Note', 'n'\)\n- 값: "n"/);
     assert.equal(await gs('static-get', 'Sample.TouchProbe.Note'), "Ran: await game.getStatic('Sample.TouchProbe.Note')\n- 값: \"n\"");
     assert.equal(await gs('pref-set', 'lv', '3', '--type', 'int'), "Ran: await game.setPref('lv', '3', 'int')");
@@ -557,7 +613,9 @@ test('click — 덮은 것이 걷히길 기다렸다 누르고, 그대로면 덮
   const fade = node('Fade', { at: [540, 960] });
   const ok = node('OkButton', { kind: 'Button', interactable: true, at: [540, 960], onClick: () => presses++ });
   const shade = node('Shade', { kind: 'Button', interactable: true, at: [540, 960] });
-  const g = new FakeGame([node('Hud', {}, [fade, ok]), node('Window', {}, [shade])]);
+  // Unreal 캐릭터는 누름을 지나치게 둔다. 그 캐릭터도, 바로 뒤의 상자도 누를 수 있고, 상자 뒤의 벽은 덮인 것이다
+  const stage = [node('Hero', { at: [300, 300], passes: true }), node('Chest', { at: [300, 300] }), node('Wall', { at: [300, 300] }), node('Ghost', { at: [300, 300], ghost: true })];
+  const g = new FakeGame([node('Hud', {}, [fade, ok]), node('Window', {}, [shade]), ...stage]);
   const pc = await fakeTcp(g);
   const ck = (...argv: string[]) => cli('-s=ck', ...argv, '--port', String(pc.port));
   try {
@@ -570,6 +628,15 @@ test('click — 덮은 것이 걷히길 기다렸다 누르고, 그대로면 덮
     // 가짜 사각형은 자리 둘레 100×100 — 왼쪽 아래 가장자리를 누른다.
     assert.match(await ck('click', 'Shade', '--at', '0.05,0.05'), /^Ran: await game\.click\('Shade', \{ at: \[0\.05, 0\.05\] \}\)/);
     assert.deepEqual(g.commands.filter((c) => c.cmd === 'tap').map((c) => [c.x, c.y]), [[495, 915]]);
+    await ck('click', 'Hero');
+    await ck('click', 'Chest');
+    await assert.rejects(ck('click', 'Wall'), /Wall 을 누를 자리 \(300, 300\) 를 \/Chest 가 덮고 있습니다/);
+    // 뒤에 막는 것이 없으면 충돌이 없는 것(Ghost)도 캐릭터에 덮인 것이 아니다
+    stage[1].active = stage[2].active = false;
+    await ck('click', 'Ghost');
+    assert.equal(await ck('find-at', '300', '300'), '- 좌표 (300, 300) 의 맨 위: /Hero(누르면 지나가고, 뒤에 막는 것이 없습니다) — 케이스에는 주소로 씁니다');
+    stage[1].active = stage[2].active = undefined;
+    assert.equal(await ck('find-at', '300', '300'), '- 좌표 (300, 300) 의 맨 위: /Hero(누르면 지나가 /Chest 에 닿습니다) — 케이스에는 주소로 씁니다');
     await assert.rejects(ck('click', 'Shade', '--at', '2,0'), /at 은 0~1 두 수입니다/);
     await assert.rejects(ck('click', 'Shade', '--at', 'x'), /--at 은 「x,y」 비율입니다/);
     await ck('close');

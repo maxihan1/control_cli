@@ -15,8 +15,8 @@ import { installAndLaunch, terminate } from './devicectl.js';
 import { Game, settled, WAIT, type At, type FindOptions, type PadType, type PingReply, type PrefType, type WaitOptions } from './game.js';
 import { inspect, INSPECT_PORT } from './inspect.js';
 import { instrument, instrumentGodot, instrumentUnreal, uproject } from './instrument.js';
-import { launch, stop } from './launch.js';
-import { driverLink, farmLink, fetchError, GAME_PORT, iosLink, rawTcp, relayLink, tcpLink, usbLink, type Command, type Reply } from './link.js';
+import { alive, crashReport, launch, stop, whyDied } from './launch.js';
+import { driverLink, farmLink, fetchError, GAME_PORT, iosLink, rawTcp, relayLink, tcpLink, usbLink, type Command, type Link, type Reply } from './link.js';
 import { serve, VERSION } from './mcp.js';
 import { exportTest, FILES, LANGS, replay, steps, type Lang } from './recorder.js';
 import { relay, RELAY_PORT, type GameInfo } from './relay.js';
@@ -35,6 +35,8 @@ interface Session {
   pid?: number;
   /** 디바이스 팜의 윈도우 PC(pc-<이름>)에 VISION 이 켠 게임 이름 — close 가 끈다 */
   pcGame?: string;
+  /** 내 컴퓨터 게임의 프로세스 번호와 엔진 로그(Unreal) — 게임이 답하지 않으면 여기서 죽은 이유를 찾는다. close 가 끄는 것은 pid 다 */
+  process?: { pid?: number; log?: string };
   /** open --port 로 연 게임 포트(USB · PC · iPhone) — 뒤 명령이 --port 를 안 주면 이 포트 */
   port?: number;
   /** open 때 ping 으로 받은 게임 SDK 의 명령 목록 — 밖의 명령은 보내기 전에 거절한다 */
@@ -86,6 +88,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   call <ref|주소> <컴포넌트.메서드> [인자…]        메서드 부르기 — 인자는 글자로, 게임이 칸 타입으로 바꾼다
   set <ref|주소> <컴포넌트.칸> <값>                칸 쓰기 — 값은 get 꼴(2.5 · true · [0,1,0] · 열거 이름)
   static-call <타입.메서드> [인자…] · static-get <타입.칸> · static-set <타입.칸> <값>
+  console <명령…>                                  콘솔 명령(Unreal 만) — 게임 치트 · 엔진 명령을 콘솔 창에 치는 그대로. 찍힌 글자를 보이고 없는 명령은 실패
   pref-get <키> · pref-set <키> <값> · pref-delete <키> · pref-clear   저장 값(PlayerPrefs) — --type string|int|float(기본 string)
   timescale-get · timescale-set <배율>              시간 배율(1 보통 · 0 멈춤)
   scenes · scene-load <장면> [--add] · scene-unload <장면> · scene-wait <장면> [--timeout <초>]   장면 — 다 열리고 닫힐 때까지 기다린다(기본 30초)
@@ -431,7 +434,10 @@ export async function run(argv: string[], o: Options): Promise<string> {
     const started = url ? await ensureRelay(url, headers, o.dir) : '';
     const before = url && app ? await relayGames(url, headers) : undefined;
     if (via === 'pc') {
-      if (app) s.pid = launch(app, values.port === undefined ? undefined : port);
+      const log = join(o.dir, `${sname}.log`);
+      await rm(log, { force: true });
+      if (app) s.pid = launch(app, values.port === undefined ? undefined : port, log);
+      s.process = { pid: s.pid, ...(existsSync(log) ? { log } : {}) };
     } else if (via === 'ios') {
       if (app) s.pid = installAndLaunch(udid!, app).pid;
     } else if (pc) {
@@ -446,6 +452,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
     const game = gameOf(s, farm, portOf(s), env);
     const info = await untilAnswers(game);
     s.caps = game.caps;
+    // 띄운 것이 게임을 따로 띄우고 끝나는 실행기면 그 번호로는 게임이 살아 있는지 모른다
+    if (via === 'pc') s.process = { pid: info.pid ?? (s.pid !== undefined && alive(s.pid) ? s.pid : undefined), log: s.process?.log ?? info.log };
     await save(file, s);
     // 마지막 연결 — inspect 가 세션이 없을 때 이 칸으로 다시 연다. 깔 앱(--app) · 토큰은 적지 않는다(켜진 게임에 붙기만).
     const again = [
@@ -621,7 +629,8 @@ export async function run(argv: string[], o: Options): Promise<string> {
       if (args.length !== 2 || !Number.isFinite(x) || !Number.isFinite(y)) throw new Error('find-at <x> <y> [--camera <주소>] 꼴이어야 합니다');
       // 좌표는 살펴볼 때만 — tap 처럼 Ran 줄 없이 맞은 것의 주소를 준다.
       const hit = await game.findAt(x, y, flags('camera').o);
-      return hit ? `- 좌표 (${x}, ${y}) 의 맨 위: ${hit.path} — 케이스에는 주소로 씁니다` : `- 좌표 (${x}, ${y}) 에 맞는 것이 없습니다`;
+      const through = hit?.passes ? '(누르면 지나가고, 뒤에 막는 것이 없습니다)' : hit?.under ? `(누르면 지나가 ${hit.under.at(-1)} 에 닿습니다)` : '';
+      return hit ? `- 좌표 (${x}, ${y}) 의 맨 위: ${hit.path}${through} — 케이스에는 주소로 씁니다` : `- 좌표 (${x}, ${y}) 에 맞는 것이 없습니다`;
     }
     case 'parent': {
       const a = target(args[0]);
@@ -853,6 +862,12 @@ export async function run(argv: string[], o: Options): Promise<string> {
       const v = await game.setStatic(args[0], args[1]);
       return after(`${ran('setStatic', quote(args[0]), quote(args[1]))}\n${value(v)}`);
     }
+    case 'console': {
+      if (!args.length) throw new Error('console <명령…> 형태여야 합니다 — 콘솔 창에 치는 그대로');
+      const command = args.join(' ');
+      const printed = await game.console(command);
+      return after(`${ran('console', quote(command))}\n- 출력: ${printed || '없음'}`);
+    }
     case 'pref-get':
       if (args[0] === undefined) throw new Error('pref-get <키> [--type string|int|float] 꼴이어야 합니다');
       return `${ran('pref', quote(args[0]), ...typed())}\n${value(await game.pref(args[0], prefType()))}`;
@@ -955,10 +970,27 @@ function gameOf(s: Session, farm: Conn, port: number, env: Options['env']): Game
     : s.via === 'usb' ? usbLink(s.udid, port)
     : s.via === 'ios' ? iosLink(s.udid, port)
     : tcpLink(port);
-  const game = new Game(link, s.caps);
+  const game = new Game(s.via === 'pc' ? explained(link, s) : link, s.caps);
   if (s.waitMs !== undefined) game.waitMs = s.waitMs;
   return game;
 }
+
+// 죽은 이유까지 안 것. open 이 더 기다리지 않는다
+class Died extends Error {}
+
+// 게임이 답하지 않으면 엔진 로그, 없으면 macOS 의 오류 보고서에서 죽은 이유를 찾아 알린다
+const explained = (link: Link, s: Session): Link => (command) =>
+  link(command).catch((e: unknown) => {
+    const { pid, log } = s.process ?? {};
+    // 앱 전용 폴더의 로그는 읽으면 macOS 가 사용자에게 창을 띄워 묻고 그동안 멈춘다
+    const why = log === undefined || log.includes('/Library/Containers/') ? undefined : whyDied(log);
+    if (why !== undefined) throw new Died(`게임이 죽었습니다 — ${why} (${log})`);
+    if (pid === undefined || alive(pid)) throw e;
+    const report = process.platform === 'darwin' ? crashReport(pid) : undefined;
+    if (report) throw new Died(`게임이 죽었습니다 — ${report.why} (${report.file})`);
+    const later = process.platform === 'darwin' ? '. 오류로 죽었으면 macOS 가 보고서를 쓰는 10초쯤 뒤 아무 명령이나 다시 하면 이유가 나옵니다' : '';
+    throw new Error(`게임이 꺼졌습니다(프로세스 ${pid})${log ? ` — 로그: ${log}` : ''}${later}`);
+  });
 
 // 드라이버 다리가 붙을 주소 — 드라이버는 TCP · relay 만 안다(drivers/ 의 Game 주소 꼴).
 function driverAddress(s: Session, port: number): string {
@@ -1066,6 +1098,7 @@ async function untilAnswers(game: Game): Promise<PingReply> {
     try {
       return await game.ping();
     } catch (e) {
+      if (e instanceof Died) throw e;
       if (Date.now() >= end)
         throw new Error(`게임이 ${TIMING.openWaitMs / 1000}초 안에 답하지 않았습니다 — QA 빌드(정의 심볼 CONTROL_CLI)인가요? (${e instanceof Error ? e.message : String(e)})`);
       await sleep(TIMING.openStepMs);

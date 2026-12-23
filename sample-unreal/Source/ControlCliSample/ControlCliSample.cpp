@@ -46,6 +46,11 @@ ASampleGameMode::ASampleGameMode()
 	DefaultPawnClass = nullptr;
 }
 
+void ASampleGameMode::EdgeGold(int32 Add)
+{
+	GetWorld()->GetFirstPlayerController()->ClientMessage(FString::Printf(TEXT("gold %d"), Add));
+}
+
 ASamplePC::ASamplePC()
 {
 	bShowMouseCursor = true;

@@ -3,17 +3,20 @@
 
 #include "AssetRegistry/IAssetRegistry.h"
 #include "ControlCliPrefs.h"
+#include "Engine/Console.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 #include "ImageCore.h"
 #include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Base64.h"
+#include "Misc/OutputDeviceRedirector.h"
 #include "Misc/PackageName.h"
 #include "Nodes.h"
 #include "PlatformFeatures.h"
@@ -330,6 +333,49 @@ namespace ControlCli
 		if (!FImageUtils::CompressImage(File, Kind, FImageView(Pixels.GetData(), Size.X, Size.Y), bPng ? 0 : 80)) return Fail(FString::Printf(TEXT("화면을 %s 로 바꾸지 못했습니다"), Kind));
 		FJson R = Ok();
 		R->SetStringField(Kind, FBase64::Encode(File.GetData(), uint32(File.Num())));
+		return R;
+	}
+
+	// ── 콘솔 명령 ──
+
+	// 명령이 도는 동안 게임 스레드에서 찍힌 로그
+	struct FHeard : FOutputDevice
+	{
+		TArray<FString> Lines;
+
+		FHeard() { GLog->AddOutputDevice(this); }
+		virtual ~FHeard() { GLog->RemoveOutputDevice(this); }
+		virtual void Serialize(const TCHAR* Text, ELogVerbosity::Type, const FName&) override
+		{
+			TArray<FString> Many;
+			if (IsInGameThread()) FString(Text).ParseIntoArrayLines(Many);
+			Lines.Append(Many);
+		}
+		virtual bool CanBeUsedOnAnyThread() const override { return true; }
+		virtual bool CanBeUsedOnMultipleThreads() const override { return true; }
+	};
+
+	FJson Console(const FString& Command)
+	{
+		if (Command.TrimStartAndEnd().IsEmpty()) return Fail(TEXT("command 가 비었습니다"));
+		const UWorld* W = GameWorld();
+		APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+		if (!PC) return Fail(NoWorld);
+		// 치트가 ClientMessage 로 답하는 글은 로그에 없고 콘솔 창에만 쌓인다. 손으로 친 것처럼 명령 줄을 먼저 적어 두고 그 뒤를 읽는다.
+		// 콘솔 창은 줄마다 나눠 담으니 명령이 여러 줄이어도 한 줄로 적는다
+		UConsole* Window = GEngine->GameViewport ? GEngine->GameViewport->ViewportConsole : nullptr;
+		const FString Typed = FString::Printf(TEXT(">>> %s <<<"), *Command.Replace(TEXT("\n"), TEXT(" | ")));
+		if (Window) Window->OutputText(Typed);
+		FHeard Heard;
+		TArray<FString> Printed, Unknown;
+		PC->ConsoleCommand(Command, false).ParseIntoArrayLines(Printed);
+		for (FString& L : Printed) if (L.RemoveFromStart(TEXT("Command not recognized: "))) Unknown.Add(L);
+		if (Unknown.Num() > 0) return Fail(FString::Printf(TEXT("콘솔 명령이 없습니다: %s"), *FString::Join(Unknown, TEXT(" | "))));
+		// 넘쳐서 명령 줄까지 밀려났으면 남은 것이 모두 이번 것이다. 로그에도 찍힌 줄은 하나씩 짝지어 뺀다
+		TArray<FString> Logged = Heard.Lines;
+		if (Window) for (int32 i = Window->Scrollback.FindLast(Typed) + 1; i < Window->Scrollback.Num(); ++i) if (Logged.RemoveSingle(Window->Scrollback[i]) == 0) Heard.Lines.Add(Window->Scrollback[i]);
+		FJson R = Ok();
+		R->SetStringField(TEXT("output"), Mask(FString::Join(Heard.Lines, TEXT("\n"))));
 		return R;
 	}
 }

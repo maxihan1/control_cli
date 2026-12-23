@@ -32,6 +32,10 @@ export interface Found {
   screen?: [number, number];
   /** inactive 로 찾은 꺼진 오브젝트 */
   active?: false;
+  /** find-at 만 — 맨 위 것이 누름을 지나치게 두면(충돌 설정을 안 바꾼 Unreal 캐릭터) 그 뒤에서 누름을 막는 것까지의 경로 */
+  under?: string[];
+  /** find-at 만 — 누름이 여기 나온 것을 모두 지나가고 뒤에 막는 것이 없다 */
+  passes?: true;
 }
 
 export interface FindOptions {
@@ -74,6 +78,9 @@ export interface PingReply {
   input?: 'old' | 'new' | 'both';
   /** 이 빌드 · 이 플랫폼에서 만들 수 있는 가상 패드 종류 — 옛 Input 빌드는 빈 목록. SDK 0.12.0 부터 */
   pads?: string[];
+  /** 게임의 프로세스 번호와 엔진 로그 파일의 절대 경로 — Unreal SDK 0.2.0 부터. CLI 가 게임이 죽은 이유를 찾는 데 쓴다 */
+  pid?: number;
+  log?: string;
 }
 
 export type PadType = 'xbox' | 'ps5' | 'ps4' | 'switch' | 'generic' | 'off';
@@ -245,6 +252,8 @@ const found = (r: Record<string, unknown>): Found => ({
   rect: r.rect as Found['rect'],
   screen: r.screen as Found['screen'],
   active: r.active === false ? false : undefined,
+  ...(Array.isArray(r.under) ? { under: r.under as string[] } : {}),
+  ...(r.passes === true ? { passes: true } : {}),
 });
 // 기다린 값과 같은가 — CLI 인자는 늘 글자라 '10' · '[0, 1, 0]' 을 JSON 으로도 읽어 견준다.
 const sameValue = (got: unknown, want: unknown) => {
@@ -349,7 +358,9 @@ export class Game {
       const p = o.at && f?.rect ? { x: Math.round(f.rect[0] + f.rect[2] * o.at[0]), y: Math.round(f.rect[1] + f.rect[3] * o.at[1]) } : f?.x !== undefined && f.y !== undefined ? { x: f.x, y: f.y } : undefined;
       if (!f || !p || !pick) return p;
       const top = await this.findAt(p.x, p.y, extra({ camera: o.camera }));
-      const covered = top && top.path !== f.path && !top.path.startsWith(`${f.path}/`) && !f.path.startsWith(`${top.path}/`) ? top.path : undefined;
+      // 맨 위 것이 누름을 지나치게 두면 그 뒤의 것에도 닿는다. 덮은 것은 마지막에 누름을 막는 것이다
+      const met = top ? [top.path, ...(top.under ?? [])] : [];
+      const covered = top?.passes || met.some((m) => m === f.path || m.startsWith(`${f.path}/`) || f.path.startsWith(`${m}/`)) ? undefined : met.at(-1);
       if (!covered && f.interactable !== false) return p;
       if (Date.now() >= end) {
         if (covered) throw new Error(`${target} 을 누를 자리 (${p.x}, ${p.y}) 를 ${covered} 가 덮고 있습니다 — ${READY.maxMs / 1000}초 기다려도 그대로입니다. 페이드 · 팝업이 걷히길 wait 로 기다리거나, 덮은 것을 누르는 게 맞으면 그것을 누릅니다`);
@@ -574,6 +585,11 @@ export class Game {
 
   async setStatic(prop: string, value: string): Promise<unknown> {
     return (await this.call({ cmd: 'static-set', prop, value })).value;
+  }
+
+  /** 콘솔 명령(Unreal 만) — 콘솔 창에 치는 그대로 주면 그동안 찍힌 글자를 돌려준다. 없는 명령이면 던진다 */
+  async console(command: string): Promise<string> {
+    return (await this.call({ cmd: 'console', command })).output as string;
   }
 
   /** 저장 값 — 없으면 null */

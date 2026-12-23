@@ -373,6 +373,14 @@
         "value": { "type": "string", "required": true, "summary": "찾을 값 — 숫자 글자면 숫자 칸, 아니면 글자 칸(Unity 는 열거 이름도)" },
         "next": { "type": "boolean", "required": false, "summary": "처음 검색의 후보만 다시 읽어 지금 값이 value 인 것만 남긴다" }
       }
+    },
+    {
+      "name": "console",
+      "summary": "콘솔 명령을 실행하고 그동안 찍힌 글자를 output 으로 준다. 게임이 만든 치트도 엔진 명령도 된다. 없는 명령이면 실패",
+      "engines": ["unreal"],
+      "args": {
+        "command": { "type": "string", "required": true, "summary": "콘솔 창에 치는 그대로 — GiveGold 500 · slomo 0.5" }
+      }
     }
   ]
 }

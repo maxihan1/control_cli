@@ -23,7 +23,7 @@ Unity · Godot · Unreal 게임을 자동화 테스트로 조작하는 SDK 와 C
 | 플랫폼 | Android(팜 · USB) · PC(Windows · macOS · Linux) · iOS(USB, 17+) · WebGL(브라우저 → relay) | Android · macOS · Linux(Docker) · WebGL(Chrome) · Windows(GitHub runner — GPU 없는 가상 기계 · 디바이스 팜 PC `pc-pc1` 에서 Boss Room zip 깔기 · 켜기 · 명령 · 스크린샷 · 녹화) | iOS (CLI 는 가짜 게임 · 가짜 usbmuxd 로 테스트) |
 | 드라이버 | Python · C# · Java · Robot Framework (TCP · relay) | Python · Java · C# · Robot (Unity · Godot macOS 앱) · Python · Java (Unreal macOS 앱) | — |
 | Godot | 4.5 이상 · Control UI · 3D 물리 · PC · Android · 웹(relay) | 4.5.2 · 4.7.2 Linux(CI xvfb) · 4.7.2 macOS 앱 · Android(USB) · 웹(Chrome) — conform 은 CI Linux 가 판마다 다시 돈다(SDK 0.9.0 은 55/0/12). macOS 앱 · Android · 웹은 SDK 0.1.0 때 47/0/6 | iOS(빌드 안 함) |
-| Unreal | 5.9 · UMG · Enhanced Input · 옛 Input · 3D 물리 · PC | 5.9.0 macOS 앱(Development 패키징) conform 56/0/11(2026-12-23, SDK 0.1.0). CI 는 없고 `tools/unreal/check.sh` 로 확인한다 | Windows · Linux · Android · iOS(빌드 안 함) |
+| Unreal | 5.9 · UMG · Enhanced Input · 옛 Input · 3D 물리 · PC | 5.9.0 macOS 앱(Development 패키징) conform 56/0/11(2026-12-23, SDK 0.2.0). CI 는 없고 `tools/unreal/check.sh` 로 확인한다 | Windows · Linux · Android · iOS(빌드 안 함) |
 | 인스펙터 · Recorder | `control-cli inspect`(로컬 웹 화면) · 기록 → TS · Python · C# · Java · Robot | Unity 6000.0 · Godot 4.7.2 macOS 앱(기록 → `replay` · 다섯 언어 초록) · Unreal 5.9.0 macOS 앱(기록 → `replay`) · Chrome | — |
 
 「컴파일만 확인」은 `tools/unity-compile-check` 9개 구성과 CLI 테스트까지다 — 샘플 Unity 프로젝트(`sample/`)를 CI 가 판 · 입력 · 플랫폼마다 구워(`.github/workflows/sample.yml`, Unity 라이선스 Secret 필요) 실기기에서 돌려 봐야 「실기기로 확인」으로 옮긴다.
@@ -86,31 +86,43 @@ node /tmp/control_cli/dist/main.js instrument <Unreal 프로젝트 폴더> [--re
 
 패키징 구성은 Development 를 쓴다. Shipping 에는 플러그인을 넣어 두어도 빠진다. Test 에서는 에디터에서 붙인 Actor 이름이 사라져 주소가 `StaticMeshActor[2]` 처럼 클래스 이름과 순번이 된다. 플러그인은 엔진의 Runtime 모듈만 쓴다. Developer · Editor 모듈을 넣으면 고객 빌드가 Unreal EULA 의 Engine Product 가 되기 때문이다.
 
-명령은 `pad`(콘솔별 가상 패드)만 빼고 다 된다. Unity 와 뜻이 다른 것은 이렇다.
+명령은 `pad`(콘솔별 가상 패드)가 없고, Unreal 에만 있는 `console` 이 있다. 나머지는 이름이 같지만 뜻이 다르거나 아직 덜 되는 것이 있다. 뜻이 다른 것은 이렇다.
 
 - **주소** — Actor 는 에디터 이름, 위젯은 디자이너에서 붙인 이름이다. 실행 중에 만든 것은 `BP_Enemy_C_2147482345` 처럼 켤 때마다 바뀌는 번호를 떼고 `BP_Enemy` 로 부른다. 같은 이름이 여럿이면 `[순번]` 이 붙는다. 위젯을 감싼 뿌리 패널은 주소에 안 나온다. Slate 로만 그린 화면(UMG 를 쓰지 않은 것)은 트리에 없어 스크린샷과 좌표 `tap` 만 된다
+- **펼친 목록 · 메뉴** — 펼친 콤보박스의 줄은 그 콤보박스의 자식 `Option` 으로 나온다. 글자로 고르면 `click '//Quality/*[@text=High]'` 이다. `MenuAnchor` 가 펼친 메뉴는 메뉴 위젯이 자식으로 나온다
 - **꺼짐** — 숨긴 Actor, `Collapsed` · `Hidden` 인 위젯, `WidgetSwitcher` 에서 지금 탭이 아닌 것. 숨긴 Actor 에 붙은 Actor 는 엔진이 그대로 그리므로 켜진 것이다(주소에서 숨긴 부모가 빠진다)
 - **선택자** — `@tag` 는 Actor Tags, `@layer` 는 충돌 프리셋 이름, `@component` 는 붙은 컴포넌트와 그 부모 클래스 이름
 - **칸** — `[컴포넌트 · 위젯 클래스.]칸[.칸…]`. `TextBlock.Text` · `StaticMeshComponent.RelativeLocation.Z` · `BP_Player.Stats["STR"]`. Blueprint 변수는 다 보이고, C++ 는 `UPROPERTY` 만 보인다. 메서드도 Blueprint 함수와 `UFUNCTION` 만 부른다. C++ 클래스 이름은 앞의 `A` · `U` 를 뺀다
-- **static** — 타입이 GameInstance · GameMode · GameState · PlayerController · Subsystem 이면 지금 살아 있는 것을 본다(`BP_GameInstance.Gold`). 함수 모음(`KismetSystemLibrary.GetEngineVersion`)은 그대로 부른다. 월드를 받는 인자(`WorldContextObject`)는 SDK 가 채우니 빼고 적는다. 지금 살아 있지 않은 것과 여럿일 수 있는 Actor 는 실패로 답한다. 그런 것은 트리의 주소로 `get` · `set` 한다
+- **static** — 타입이 GameInstance · GameMode · GameState · PlayerController · Subsystem 이면 지금 살아 있는 것을 본다(`BP_GameInstance.Gold`). 함수 모음(`KismetSystemLibrary.GetEngineVersion`)은 그대로 부른다. 월드를 받는 인자(`WorldContextObject`)는 SDK 가 채우니 빼고 적는다. 지금 살아 있지 않은 것과 여럿일 수 있는 Actor · 컴포넌트 · 위젯은 실패로 답한다. 그런 것은 트리의 주소로 `get` · `set` 한다
+- **콘솔 명령** — `control-cli console GiveGold 500` 은 콘솔 창에 친 것처럼 실행하고 그동안 찍힌 글자를 답한다. 게임이 만든 치트(`Exec` 함수 · CheatManager)도 엔진 명령(`slomo 0.5`)도 된다. 없는 명령이면 실패한다
 - **장면** — 레벨이다. 이름은 `.umap` 파일 이름이나 전체 이름(`/Game/Maps/Shop`). World Partition 이 자동으로 쪼갠 조각은 세지 않는다
 - **저장 값** — 키가 `슬롯/칸` 이면 게임이 저장한 SaveGame 슬롯의 칸이다(`pref-set Slot1/Gold 500`). 게임이 그 슬롯을 다시 불러와야 화면에 보인다. 슬롯이 없는 키는 SDK 전용 슬롯에 둔다. `pref-clear` 는 게임의 슬롯까지 모두 지운다
 - **시간 배율** — 레벨을 바꾸면 1 로 돌아간다. 엔진이 배율을 레벨에 두기 때문이다
-- **로그** — `stack` 에는 호출 자리 대신 로그 카테고리(`LogBlueprintUserMessages`)가 온다
+- **로그** — `stack` 에는 호출 자리 대신 로그 카테고리(`LogBlueprintUserMessages`)가 온다. Blueprint 실행 오류(Accessed None · 0 으로 나누기)는 엔진이 경고로 남기지만 `errors` 에 `Error` 로 넣는다
+- **게임이 죽으면** — C++ 오류가 나면 게임이 통째로 꺼진다. 이 컴퓨터의 게임(`open --pc`)이면 CLI 가 이유를 찾아 `게임이 죽었습니다 — Assertion failed: …` 로 알린다. 먼저 엔진 로그를 보고, 없으면 macOS 의 오류 보고서를 본다. 패키징한 macOS 앱은 빈 포인터 같은 오류를 엔진이 잡지 않아 보고서에만 남고, 보고서는 죽은 지 10초쯤 뒤에 생긴다. 그 전에는 `게임이 꺼졌습니다` 라고만 한다
 
 입력도 다른 점이 있다.
 
+- 충돌 설정을 안 바꾼 캐릭터는 엔진의 누름이 지나가 뒤의 것에 닿는다. `find-at` 은 그 캐릭터를 맨 위로 답하고 누름이 닿는 것까지를 `under` 에 적는다. `click` 은 둘 다 누를 수 있다고 본다
 - 손가락은 터치로 들어간다. UMG 는 다 눌리지만, 월드의 물체를 마우스로만 누르게 만든 PC 게임은 `mouse-move` 로 옮긴 뒤 `key Mouse0` 을 쓴다
 - 키는 Unity KeyCode 이름과 엔진 이름(`Gamepad_DPad_Up`)을 다 받는다. `power` 는 스틱과 방아쇠에만 듣는다
 - 마우스 바퀴는 세로뿐이라 `scroll --dx` 는 실패로 답한다. 가로 목록도 `dy` 로 굴러간다
 - `tilt` 는 `Gravity` 와 `Acceleration` 에 같은 값(g)을 넣는다
-- macOS 에서는 손가락이나 왼쪽 단추를 뗄 때마다 게임 창이 앞으로 나온다. 엔진이 그렇게 만들어져 있다. 창이 다른 데스크톱(Space)에 있으면 화면이 그쪽으로 넘어간다
+- macOS 에서는 `click` · `tap` · `key Mouse0` 이 누르기 전에 게임 창을 앞으로 꺼낸다. 엔진은 뗄 때 창을 꺼내는데, 그러면 방금 펼친 목록 · 메뉴가 닫힌다. 펼쳐 둔 사이에 사람이 다른 프로그램을 누르면 그때도 엔진이 닫는다. 창이 다른 데스크톱(Space)에 있으면 화면이 그쪽으로 넘어간다
 - 진짜 마우스를 움직이면 엔진이 커서를 가져가 `mouse-move` 의 hover 가 풀린다
+
+아직 안 되는 것은 이렇다. 더 자세한 목록은 [docs/roadmap/checklist.md](docs/roadmap/checklist.md) "P7-A 에서 남은 것"에 있다.
+
+- 에디터의 [Play] 로 돌린 게임에는 붙지 못한다. 패키징한 앱이나 `UnrealEditor <프로젝트> -game` 으로 띄운 게임만 된다
+- Actor 에 붙은 컴포넌트는 트리에 따로 나오지 않는다. 메시 여럿으로 만든 키패드의 단추 하나는 좌표 `tap` 으로 누른다
+- 게임이 10초 넘게 멈춘 사이에 받은 명령은 버리지 않고 깨어난 뒤에 돈다. 여는 데 20초가 넘는 레벨은 `scene-load` 가 실패로 끝난다
+- 더블클릭 이벤트가 없고, Shift 를 눌러 둔 채 `click` 해도 Shift 가 실리지 않는다. 여러 줄 입력칸에 `type` 하면 줄바꿈이 빠진다
+- 접는 칸(ExpandableArea) 속 위젯이 트리에 없다
 
 ## CLI
 
 ```bash
-npm i -D github:maxihan1/control_cli#v0.31.0
+npm i -D github:maxihan1/control_cli#v0.32.0
 npx control-cli help          # --help · -h 도 같다. CLI 판은 --version
 ```
 
@@ -307,7 +319,7 @@ npx control-cli open --relay                                       # 세션 … 
 | `get <ref\|주소> <컴포넌트.칸> [--inactive]` | 속성 읽기 — 게임이 폰에서 셈하는 값. `material` · `materials` · `mesh` 는 읽기만 해도 사본을 만들어 거절한다(`shared…` 를 읽는다). UI Toolkit 요소는 요소 칸을 바로(`value` · `text` · `layout.height`). 배열 · List 는 `칸[i]`(`[-1]` 은 마지막) · `칸.Count` 로 원소 · 길이를 읽는다 — `MonsterSpawner.WaveDatas[5].Monsters[0].MaxHP`(Unity SDK 0.14.0 · Godot SDK 0.2.0, 읽기만). 사전은 `칸["키"]` 로 키 값을 읽는다. Unity 는 키 글자를 사전의 키 타입으로 바꿔 열거 키도 이름으로 읽고(`PlayerStats.Stats["STR"]`), 정수 키는 `칸[1001]`, `칸.Count` 는 키 수다. 없는 키는 있는 키를 붙여 실패한다(Unity SDK 0.17.0 · Godot SDK 0.5.0, 읽기만) | `game.get('Player', 'PlayerController.moveSpeed')` |
 | `find <ref\|주소> [--inactive] [--camera 주소]` | 있으면 `{path, text?, interactable?, id?, x?, y?, rect?, screen?, active?}`(`x` · `y` 는 누를 자리, `rect` 는 화면 사각형 `[x, y, w, h]`, `screen` 은 화면 크기 `[w, h]` — 모두 픽셀 · 왼쪽 아래 0,0), 없으면 `null` | `game.find('//*[@tag=Boss]')` |
 | `find-all <주소> [--inactive] [--camera 주소]` | 맞는 것 전부 — 없으면 빈 목록 | `game.findAll('//Inventory/Slot')` |
-| `find-at <x> <y> [--camera 주소]` | 좌표의 맨 위(UI Toolkit → uGUI → 3D · 2D 물리) — 살펴볼 때만. 버튼 속 글자가 맞을 수 있다 | 없음 |
+| `find-at <x> <y> [--camera 주소]` | 좌표의 맨 위(UI Toolkit → uGUI → 3D · 2D 물리) — 살펴볼 때만. 버튼 속 글자가 맞을 수 있다. 맨 위가 누름이 지나가는 것(Unreal 캐릭터)이면 누름이 닿는 것도 알린다 | 없음 |
 | `parent <ref\|주소>` | 부모(`<경로>/..`) — 뿌리면 `null` | `game.parent('Item')` |
 | `components <ref\|주소>` · `members <ref\|주소> <컴포넌트>` | 붙은 컴포넌트 `{name, type}` · 그 스크립트가 선언한 필드 · 속성(타입 · 값) · 메서드(인자 타입). Unity 부모(MonoBehaviour …) 칸은 뺀다. 목록 칸에는 `count` 가 붙는다. `members <주소> <컴포넌트.칸[i]…>` 는 그 칸이 가리키는 객체(ScriptableObject · 클래스 · 구조체)를 같은 형태로 펼치고, 목록이면 `count` · `items` 를 준다(Unity SDK 0.14.0 · Godot SDK 0.2.0) | `game.components('Player')` · `game.members('Player', 'PlayerController')` · `game.members('Ghost', 'MonsterAI.TypeData')` |
 | `text-set <ref\|주소> <글자>` | 글자 컴포넌트(Text · TMP_Text · UI Toolkit Label/Button)의 글자를 바꾼다. 입력칸은 거절(`type`) | `game.setText('Title', '테스트')` |
@@ -318,6 +330,7 @@ npx control-cli open --relay                                       # 세션 … 
 | `call <ref\|주소> <컴포넌트.메서드> [인자…]` | 컴포넌트 메서드를 부르고 돌려준 값을 찍는다. 인자는 글자로 보내고 SDK 가 메서드 칸 타입(숫자 · 참거짓 · 열거 이름 · `[x,y,z]` 벡터 · 색)으로 바꾼다 — 같은 이름 꼴이 여럿이면 인자 수가 맞고 다 바꿀 수 있는 첫 꼴 | `game.callMethod('Player', 'PlayerController.Jump', ['2'])` |
 | `set <ref\|주소> <컴포넌트.칸> <값>` | 칸 쓰기 — 값은 `get` 이 주는 꼴. `Transform.position.y` 처럼 값 타입 칸도 바꾼 사본을 다시 써 넣는다. 다시 읽은 값을 찍는다 | `game.set('Player', 'PlayerController.moveSpeed', '9')` |
 | `static-call <타입.메서드> [인자…]` · `static-get <타입.칸>` · `static-set <타입.칸> <값>` | static 메서드 · 칸 — 타입은 전체 이름(`UnityEngine.Time`) 또는 하나뿐인 짧은 이름 | `game.callStatic('Game.Cheats.AddGold', ['100'])` · `game.getStatic('UnityEngine.Time.timeScale')` |
+| `console <명령…>` | 콘솔 명령을 콘솔 창에 치는 그대로 실행하고 찍힌 글자를 보인다. 없는 명령은 실패(Unreal 만, SDK 0.2.0) | `game.console('GiveGold 500')` |
 | `pref-get <키>` · `pref-set <키> <값>` · `pref-delete <키>` · `pref-clear` | 저장 값(PlayerPrefs) — `--type string\|int\|float`(기본 string). 넣은 타입으로 읽는다. 쓰면 바로 디스크에 | `game.setPref('tutorial_done', '1', 'int')` · `game.pref('tutorial_done', 'int')` |
 | `timescale-get` · `timescale-set <배율>` | 시간 배율 — 1 보통 · 0 멈춤 · 2 두 배(0~100) | `game.setTimeScale(0)` |
 | `scenes` · `scene-load <장면> [--add]` · `scene-unload <장면>` · `scene-wait <장면> [--timeout 초]` | 지금 장면 · 열린 장면, 빌드에 넣은 장면 열기(`--add` 는 위에 더한다) · 닫기 — 다 열리고 닫힐 때까지 기다린다(기본 30초). `scene-wait` 는 게임이 스스로 장면을 바꿀 때 | `game.loadScene('Shop', { add: true })` · `game.waitForScene('Lobby')` |
@@ -450,7 +463,7 @@ npx control-cli crawl --max 30 --minutes 5 --exclude '/설정|settings/i' --excl
 `control-cli mcp` 는 stdio MCP 서버다 — 따로 띄워 두는 프로그램이 아니라 AI 앱이 이 명령을 실행해 붙는다.
 
 ```bash
-npm i -g github:maxihan1/control_cli#v0.31.0     # control-cli 를 PATH 에
+npm i -g github:maxihan1/control_cli#v0.32.0     # control-cli 를 PATH 에
 claude mcp add control-cli -- control-cli mcp     # Claude Code
 ```
 
@@ -465,7 +478,7 @@ Desktop 은 셸의 PATH 를 안 볼 수 있다 — `control-cli` · `node` 를 �
 | 도구 | 하는 일 |
 |---|---|
 | `hold` · `open` · `close` · `release` | 세션 — CLI 의 같은 명령. `open` 의 `via` 는 `farm`(기본 · `hold` 먼저) · `usb` · `pc` · `ios`, `relay`(주소 · 빈 글자면 이 컴퓨터 relay) · `game` 을 주면 relay 에 걸어 온 게임 |
-| `ping` · `tree` · `find` · `click` · `drag` · `type` · `get` · `tap` · `key` · `touch-down` · `touch-move` · `touch-up` · `swipe` · `long-press` · `mouse-move` · `scroll` · `key-down` · `key-up` · `tilt` · `pointer` · `input-reset` · `pad` · `screenshot` · `errors` · `layout` · `call` · `set` · `static-call` · `static-get` · `static-set` · `pref-get` · `pref-set` · `pref-delete` · `pref-clear` · `timescale-get` · `timescale-set` · `scenes` · `scene-load` · `scene-unload` · `find-all` · `find-at` · `components` · `members` · `text-set` · `logs` · `events` · `sdk-log` · `texts` · `watch` · `changes` · `search` | `protocol/commands.json` 의 명령 그대로 — 인자는 그 칸, 답은 SDK 답 JSON(`ok` 뺌). `screenshot` 은 그림으로 준다(`format: png` 면 PNG). `scene-load` 는 열기 시작만 하니 `scenes` 로 다 열렸는지 본다. 부모는 `find` 에 `<경로>/..` |
+| `ping` · `tree` · `find` · `click` · `drag` · `type` · `get` · `tap` · `key` · `touch-down` · `touch-move` · `touch-up` · `swipe` · `long-press` · `mouse-move` · `scroll` · `key-down` · `key-up` · `tilt` · `pointer` · `input-reset` · `pad` · `screenshot` · `errors` · `layout` · `call` · `set` · `static-call` · `static-get` · `static-set` · `pref-get` · `pref-set` · `pref-delete` · `pref-clear` · `timescale-get` · `timescale-set` · `scenes` · `scene-load` · `scene-unload` · `find-all` · `find-at` · `components` · `members` · `text-set` · `logs` · `events` · `sdk-log` · `texts` · `watch` · `changes` · `search` · `console` | `protocol/commands.json` 의 명령 그대로 — 인자는 그 칸, 답은 SDK 답 JSON(`ok` 뺌). `screenshot` 은 그림으로 준다(`format: png` 면 PNG). `scene-load` 는 열기 시작만 하니 `scenes` 로 다 열렸는지 본다. 부모는 `find` 에 `<경로>/..` |
 
 - 명령을 `protocol/commands.json` 에 더하면 도구도 따라 는다(`src/mcp.test.ts` 가 잡는다)
 - 세션 파일은 `~/.control-cli/` — Claude Desktop 은 MCP 서버를 쓸 수 없는 `/` 에서 띄운다. 셸 CLI 의 `./.control-cli/` 와 따로다. `-s <세션>` · `--port` · `--url` · `--token` 은 `control-cli … mcp` 로 띄울 때 준다
@@ -552,11 +565,11 @@ robot --pythonpath drivers/python --variable GAME:tcp://127.0.0.1:13100 drivers/
 
 | `cmd` | 칸 | 답 |
 |---|---|---|
-| `ping` | | `{ok, app, version, engine, engineVersion, sdkVersion, protocol, input, pads, caps}` — `engine` 부터는 protocol 2(SDK 0.3.0)부터. `input`(`old` · `new` · `both` — 게임이 읽는 입력)과 `pads`(만들 수 있는 가상 패드 종류)는 Unity SDK 0.12.0 부터. `caps` 는 명령 이름 뒤에 기능 이름(`commands.json` 의 `features` — `rect` 는 SDK 0.8.0, `nested` 는 Unity SDK 0.14.0 · Godot SDK 0.2.0, `keys` 는 Unity SDK 0.17.0 · Godot SDK 0.5.0, `multipad` 는 Unity SDK 0.21.0 · Godot SDK 0.8.0)을 싣는다. Unreal SDK 는 0.1.0 부터 넷 다 싣는다. CLI 는 `open` 때 받은 `caps` 밖 명령을 보내지 않고 거절한다. 명령 정의는 `protocol/commands.json` |
+| `ping` | | `{ok, app, version, engine, engineVersion, sdkVersion, protocol, input, pads, caps}` — `engine` 부터는 protocol 2(SDK 0.3.0)부터. `input`(`old` · `new` · `both` — 게임이 읽는 입력)과 `pads`(만들 수 있는 가상 패드 종류)는 Unity SDK 0.12.0 부터. `caps` 는 명령 이름 뒤에 기능 이름(`commands.json` 의 `features` — `rect` 는 SDK 0.8.0, `nested` 는 Unity SDK 0.14.0 · Godot SDK 0.2.0, `keys` 는 Unity SDK 0.17.0 · Godot SDK 0.5.0, `multipad` 는 Unity SDK 0.21.0 · Godot SDK 0.8.0)을 싣는다. Unreal SDK 는 0.1.0 부터 넷 다 싣는다. CLI 는 `open` 때 받은 `caps` 밖 명령을 보내지 않고 거절한다. `pid` 와 `log` 는 게임의 프로세스 번호와 엔진 로그 파일의 절대 경로다(Unreal SDK 0.2.0). 명령 정의는 `protocol/commands.json` |
 | `tree` | | `{ok, scene, screen:[w,h], tree:[{name, text?, kind?, interactable?, visible?, children?}]}` — 켜진 오브젝트만. `kind` 는 Selectable 종류(Button · Toggle · InputField · TMP_InputField …), Selectable 없이 누름을 받는 컴포넌트(`IPointerClickHandler` · `IPointerDownHandler` — EventTrigger · OnScreenButton · 게임 스크립트) 또는 UI Toolkit 컨트롤(Button · Toggle · RadioButton · TextField · DropdownField · Slider). `text` 는 Text · InputField · TextMeshPro(TMP_Text · TMP_InputField) · UI Toolkit(TextElement · TextField). UI Toolkit 은 숨은 요소(display none · 안 보임)를 빼고 컨트롤 속은 내보내지 않는다. 비밀번호 칸 글자는 `***`. `visible` 은 화면에 보이는지다(Unity SDK 0.20.0). 켜졌어도 CanvasGroup 투명도를 곱해 0.01 이하 · 그리는 Canvas(가장 가까운 조상 Canvas)가 꺼짐 · 화면 사각형이 화면과 안 겹침 · lossyScale x 나 y 가 0 이면 `false` 다. RectTransform 이 없는 3D 오브젝트는 화면 자리를 안 보고, UI Toolkit 요소는 화면 자리만 본다 |
 | `find` | `target` · `inactive`? · `camera`? | `{ok, found:false}` 또는 `{ok, found:true, path, text?, interactable?, id?, x?, y?, rect?, screen?, active?}` — 여럿이 맞거나 꼴이 틀리면 실패. `text` 는 누를 것에 제 글자가 없으면 켜진 자식 중 첫 글자(트리 · `@text` 는 제 글자만). `id` 는 게임 오브젝트만, `x` · `y` 는 켜지고 화면에 비친 것만, `active:false` 는 `inactive` 로 찾은 꺼진 것. 선택자 · `inactive` · `camera` 는 SDK 0.5.0 부터. `rect` · `screen` 은 아래 「화면 사각형」 |
 | `find-all` | `target` · `inactive`? · `camera`? | `{ok, found:[…]}` — `find` 의 칸 목록, 없으면 빈 목록 |
-| `find-at` | `x` · `y` · `camera`? | `find` 와 같은 답 — UI Toolkit(맨 앞 panel) → uGUI(EventSystem raycast) → 3D · 2D 물리 차례, 트리에 없는 속 칸은 트리에 있는 조상으로 |
+| `find-at` | `x` · `y` · `camera`? | `find` 와 같은 답 — UI Toolkit(맨 앞 panel) → uGUI(EventSystem raycast) → 3D · 2D 물리 차례, 트리에 없는 속 칸은 트리에 있는 조상으로. 맨 위가 누름이 지나가는 것이면 `under` 에 그 뒤로 누름을 막는 것까지의 경로를 싣고, 끝까지 막는 것이 없으면 `passes: true` 다(Unreal SDK 0.2.0) |
 | `click` | `target` · `camera`? · `count`? · `interval`? | `{ok, x, y}` — 가짜 터치가 다 나가고 게임이 처리한 뒤 답한다. 켜진 것만. `count`(기본 1) · `interval`(초, 기본 0.1)은 SDK 0.6.0 부터 |
 | `drag` | `target` · `to` · `camera`? · `via`? · `duration`? | `{ok, x, y}` — 위와 같다. `via` 는 지날 자리 주소 배열, `duration` 은 0~8초(기본 0 — 마디마다 10프레임). SDK 0.6.0 부터 |
 | `type` | `target` · `text` | `{ok, text}` — 넣은 뒤 칸 글자. 잠긴 칸은 실패 |
@@ -589,6 +602,7 @@ robot --pythonpath drivers/python --variable GAME:tcp://127.0.0.1:13100 drivers/
 | `set` | `target` · `prop` · `value`(글자) | `{ok, value}` — 다시 읽은 값. 읽기 전용 칸 · 바꿀 수 없는 타입은 실패 |
 | `static-call` | `method`(`타입.메서드`) · `args`? | `call` 과 같다 — SDK 0.4.0 부터 |
 | `static-get` · `static-set` | `prop`(`타입.칸[.칸…]`) · `value`(set) | `{ok, value}` — 타입 이름이 겹치면 실패 |
+| `console` | `command` | `{ok, output}` — 명령이 도는 동안 찍힌 글자(없으면 빈 글자, 토큰은 `logs` 처럼 `***`). 없는 명령은 실패. Unreal 만, SDK 0.2.0 부터 |
 | `pref-get` | `key` · `type`?(`string` · `int` · `float`) | `{ok, found:false}` 또는 `{ok, found:true, value}` |
 | `pref-set` · `pref-delete` · `pref-clear` | `key` · `value` · `type`? / `key` / | `{ok}` — 쓴 뒤 `PlayerPrefs.Save()` |
 | `timescale-get` · `timescale-set` | / `scale`(0~100) | `{ok, timeScale}` |
@@ -619,7 +633,7 @@ python3 tools/unity-compile-check/check.py 6000.0   # SDK · 샘플을 입력 �
 컴파일 검사는 Unity 라이선스 없이 PR 마다 돈다(`.github/workflows/sdk-compile.yml`). 로그의 `== <판> · <입력>` 줄에 SDK 에 켜진 정의(`CONTROL_CLI_TMP` · `CONTROL_CLI_INPUTSYSTEM` …)가 찍힌다.
 `sdk/unity/` 에 파일을 더하면 `.meta` 도 같이 넣는다 — git 으로 받은 UPM 패키지는 Unity 가 `.meta` 를 못 만든다(`src/sdk-meta.test.ts` 가 잡는다).
 명령을 더하거나 바꾸면 `protocol/commands.json` 과 Unity SDK 의 `Caps`(`sdk/unity/Runtime/ControlServer.cs`) · Godot SDK 의 `CAPS`(`sdk/godot/addons/control_cli/control_cli.gd`) · Unreal SDK 의 명령 표(`sdk/unreal/ControlCli/Source/ControlCli/Private/Commands.cpp`)를 같이 고친다 — `src/protocol.test.ts` 가 잡는다.
-Unreal 은 CI 가 없다. 고치면 이 맥에서 `tools/unreal/check.sh` 를 돌린다. 샘플(`sample-unreal/`)에 SDK 를 넣어 빌드하고 띄워 conform 과 `tools/unreal/edges.mjs`(conform 이 안 보는 Unreal 만의 경우)까지 한다(30초쯤). `--package` 는 macOS 앱으로 패키징해 돌린다(처음 5분, 다음부터 2분쯤). 엔진 위치는 `UE_ROOT`(기본 `/Users/Shared/Epic Games/UE_5.9`)로 바꾼다.
+Unreal 은 CI 가 없다. 고치면 이 맥에서 `tools/unreal/check.sh` 를 돌린다. 샘플(`sample-unreal/`)에 SDK 를 넣어 빌드하고 띄워 conform 과 `tools/unreal/edges.mjs`(conform 이 안 보는 Unreal 만의 경우)까지 하고, 끝으로 게임을 일부러 죽여 이유가 나오는지 본다(40초쯤). 도는 동안 다른 창을 누르면 콤보박스 경우가 실패할 수 있다. 13100 을 다른 게임이 쓰는 중이면 `PORT=13130` 처럼 포트를 준다. `--package` 는 macOS 앱으로 패키징해 돌린다(처음 5분, 다음부터 2분쯤). 엔진 위치는 `UE_ROOT`(기본 `/Users/Shared/Epic Games/UE_5.9`)로 바꾼다.
 Godot 은 CI 가 받는다(이 맥에도 `/Applications/Godot.app` 4.7.2 가 있다) — `godot.yml` 이 xvfb 위에서 표준 화면을 띄워 conform 하고, macOS 앱 · 웹을 결과물로 굽는다. 이 맥에서는 `gh run download <run> -n godot-sample-4.7.2` 로 받아 `open --pc --app <…>/control-cli-sample.app`, 웹은 `python3 -m http.server` 로 열고 `?controlcli=ws://127.0.0.1:13101` 뒤 `open --relay --game control-cli-sample`(늦추기를 끈 Chrome — 「루프 — relay」 WebGL 과 같은 명령).
 
 ## License

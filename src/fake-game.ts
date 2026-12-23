@@ -33,6 +33,10 @@ export interface FakeNode extends Node {
   id?: string;
   /** 꺼진 오브젝트 — inactive 로만 보인다 */
   active?: false;
+  /** 누름이 지나가 뒤의 것에 닿는다 — 충돌 설정을 안 바꾼 Unreal 캐릭터 흉내 */
+  passes?: boolean;
+  /** 충돌이 없어 find-at 에 안 걸린다 */
+  ghost?: boolean;
   /** 화면 가운데(Camera.main) · 카메라 이름별 자리 */
   at?: [number, number];
   atBy?: Record<string, [number, number]>;
@@ -126,6 +130,10 @@ export class FakeGame {
   /** static 칸 · 메서드 — 「타입.칸」 */
   statics: Record<string, unknown> = {};
   staticMethods: Record<string, (...args: string[]) => unknown> = {};
+  /** 콘솔 명령 — 첫 단어별 처리, 돌려준 글자가 출력이다 */
+  consoleCommands: Record<string, (...args: string[]) => string> = {};
+  /** ping 이 주는 프로세스 번호와 엔진 로그 파일(Unreal) */
+  process?: { pid: number; log: string };
   prefs = new Map<string, string | number>();
   timeScale = 1;
   /** 장면 이름 → 그 장면을 열 때 만드는 뿌리(샘플은 장면이 열릴 때마다 코드로 채운다). 없는 이름은 빌드에 없는 장면 */
@@ -254,13 +262,15 @@ export class FakeGame {
     return f.node.components?.some((c) => short(c) === 'Camera') ? undefined : `${camera as string} 에 Camera 가 없습니다`;
   }
 
-  // 좌표의 맨 위 — find-at 과 같은 맞춤(가짜 자리는 점 하나)
-  private hit(x: unknown, y: unknown, camera?: string): FakeNode[] | undefined {
-    return select(steps('//*'), this.view(false)).trails.find((t) => {
+  // 좌표의 맨 위 — find-at 과 같은 맞춤(가짜 자리는 점 하나). 맨 위가 누름을 지나치게 두면 막는 것까지 이어진다
+  private hits(x: unknown, y: unknown, camera?: string): FakeNode[][] {
+    const all = select(steps('//*'), this.view(false)).trails.filter((t) => {
       const n = t[t.length - 1];
       const at = camera ? n.atBy?.[camera] : n.at;
-      return at?.[0] === x && at?.[1] === y;
+      return !n.ghost && at?.[0] === x && at?.[1] === y;
     });
+    const stop = all.findIndex((t) => !t[t.length - 1].passes);
+    return stop < 0 ? all : all.slice(0, stop + 1);
   }
 
   // 한 점 명령의 자리 — SDK 처럼 target 이 있으면 그 오브젝트, 없으면 x · y
@@ -271,7 +281,7 @@ export class FakeGame {
       return { node: f.node, x, y };
     }
     if (typeof c.x !== 'number' || typeof c.y !== 'number') return { error: `${c.cmd} 에 target 또는 x · y 가 필요합니다` };
-    const hit = this.hit(c.x, c.y);
+    const [hit] = this.hits(c.x, c.y);
     return { node: hit?.[hit.length - 1], x: c.x, y: c.y };
   }
 
@@ -364,7 +374,7 @@ export class FakeGame {
     if (limit) return { ok: false, error: limit };
     switch (c.cmd) {
       case 'ping':
-        return { ok: true, app: 'com.fake.game', version: '1.0', engine: 'fake', engineVersion: '0', sdkVersion: '0.3.0', protocol: 2, input: this.input, pads: this.input === 'old' ? [] : this.pads, caps: this.caps };
+        return { ok: true, app: 'com.fake.game', version: '1.0', engine: 'fake', engineVersion: '0', sdkVersion: '0.3.0', protocol: 2, input: this.input, pads: this.input === 'old' ? [] : this.pads, caps: this.caps, ...this.process };
       case 'tree':
         return { ok: true, scene: this.scene, screen: SCREEN, tree: on(this.roots).map(strip) };
       case 'find':
@@ -377,8 +387,10 @@ export class FakeGame {
           return { ok: false, error: e instanceof Error ? e.message : String(e) };
         }
       case 'find-at': {
-        const hit = this.hit(c.x, c.y, c.camera as string | undefined);
-        return hit ? { ok: true, found: true, ...this.found(hit, false, c.camera as string | undefined) } : { ok: true, found: false };
+        const [hit, ...under] = this.hits(c.x, c.y, c.camera as string | undefined);
+        if (!hit) return { ok: true, found: false };
+        const last = under.at(-1) ?? hit;
+        return { ok: true, found: true, ...this.found(hit, false, c.camera as string | undefined), ...(under.length ? { under: under.map((t) => pathOf(t, this.view(false))) } : {}), ...(last[last.length - 1].passes ? { passes: true } : {}) };
       }
       case 'components':
         if (!f.node) return { ok: false, error: f.missing };
@@ -515,7 +527,7 @@ export class FakeGame {
         if (points.length < 2 || points.some((m) => !m)) return { ok: false, error: 'swipe 의 points 는 "x,y" 글자 둘 이상입니다 — ["540,400", "540,900"]' };
         const [a, b] = [points[0]!, points[points.length - 1]!].map((m) => [Number(m[1]), Number(m[2])]);
         // uGUI 처럼 누른 자리(첫 점)가 끌 대상이다 — 손가락을 위로 밀면 바퀴를 아래로 굴린 것과 같다.
-        const hit = this.hit(a[0], a[1]);
+        const hit = this.hits(a[0], a[1])[0];
         hit?.[hit.length - 1].onScroll?.(-Math.sign(b[1] - a[1]));
         return { ok: true, x: b[0], y: b[1] };
       }
@@ -607,6 +619,11 @@ export class FakeGame {
       case 'static-call': {
         const m = this.staticMethods[c.method as string];
         return m ? { ok: true, value: m(...((c.args as string[] | undefined) ?? [])) ?? null } : { ok: false, error: `${c.method as string} 메서드가 없습니다` };
+      }
+      case 'console': {
+        const [first, ...rest] = (c.command as string).split(' ');
+        const m = this.consoleCommands[first];
+        return m ? { ok: true, output: m(...rest) } : { ok: false, error: `콘솔 명령이 없습니다: ${c.command as string}` };
       }
       case 'static-get':
       case 'static-set': {

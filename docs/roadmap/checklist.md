@@ -8,6 +8,7 @@
 - **P5 인스펙터 · Recorder 끝** — PR #29 합침 · `v0.13.0`(CLI 0.13.0 · Unity SDK 0.10.0 · Godot SDK 0.1.0 그대로). `control-cli inspect`(로컬 웹 화면 · 토큰) · Recorder(`src/recorder.ts` — 동작 셋 · 확인 둘 → TS · Python · C# · Java · Robot) · `replay` · `export` · 마지막 open 연결(`last-open.json`) · 세션이 `open --port` 를 기억. 이 맥 Unity · Godot macOS 앱으로 기록 → replay · TS · Python · Java 초록, C# · Robot 은 CI `drivers` 잡
 - **콘솔별 가상 패드 · Windows 지원(2026-11-17 사용자 승인)** — 따로 선 줄기다. C1 · C2 끝(`v0.15.0`), C3 은 Windows PC 가 와야 해서 기다린다. 칸과 다음 걸음은 [docs/console/checklist.md](../console/checklist.md)
 - **P7-A Unreal(macOS) 끝**(2026-12-23). `v0.31.0`(CLI 0.31.0 · Unreal SDK 0.1.0 · Unity · Godot SDK 그대로). `sdk/unreal/ControlCli` C++ 플러그인, 표준 화면 `sample-unreal/`, 확인은 CI 없이 이 맥에서 `tools/unreal/check.sh`(20초, `--package` 는 2~5분). 계획은 [p7-plan.md](p7-plan.md). 다음은 P7-B Android 이고, Android Studio 설치와 라이선스 동의(사용자)를 기다린다. P7-C Windows 는 UE 를 깐 PC 를 기다린다. 새 맥에 엔진을 깐 상태는 context-notes "새 맥 엔진 환경". P8 GameMaker · P9 RPG Maker 는 라이선스(Igor CLI · MZ 코어 스크립트)를 기다린다
+- **P7-A 보강 끝**(2026-12-23). `v0.32.0`(CLI 0.32.0 · Unreal SDK 0.2.0 · Unity · Godot SDK 그대로). 다른 엔진과 비교해 Unreal 이 틀리게 답하던 다섯 가지를 고치고, Unreal 에만 있는 `console` 과 게임이 죽은 이유 알려주기를 더했다. 칸은 `### P7-A 보강`, 못 고친 것은 `### P7-A 에서 남은 것`
 - **리니지 라이크 대비 L1~L5(2026-12-02 사용자 "하나씩 진행하자")**. L1 화면 글자 기록 → L2 값 변경 감시 → L3 딕셔너리 키 읽기 → L4 클라이언트마다 다른 포트 → L5 값 검색 차례로 이어 달린다. 이유 · 고칠 곳은 [plan.md](plan.md) 6절, 칸은 이 파일 맨 끝 `## L1` ~ `## L5`, 계획은 `lN-plan.md`
 - **L1 화면 글자 끝** — PR #58 · `v0.20.0`(CLI 0.20.0 · Unity SDK 0.15.0 · Godot SDK 0.3.0). `texts [번호]` 는 처음 부른 때부터 SDK 가 매 프레임 화면 글자를 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다(Unity `ScreenTexts.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`).
 - **L2 값 변경 감시 끝**. PR #59 · `v0.21.0`(CLI 0.21.0 · Unity SDK 0.16.0 · Godot SDK 0.4.0). `watch <ref|주소> <컴포넌트.칸>` · `watch <타입.칸>`(static)으로 등록하면 SDK 가 매 프레임 읽어 바뀐 프레임마다 `changes` 에 `before → value` 한 줄을 남긴다(Unity `Watches.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`). 읽기는 `get` · `static-get` 함수를 그대로 부르므로 L3 딕셔너리 키는 칸 경로(Unity `Props.Walk` · Godot `props.gd` `_walk`)만 고치면 `watch` 에도 든다
@@ -145,6 +146,28 @@
 - [x] 6단계. 레벨 · 시간 배율 · 저장 값 · 로그 · 알림 · 스크린샷 — 이 맥 `-game` conform 통과 56 · 실패 0 · 미실행 11(목표와 같다). `protocol.test` 는 `commands.json` 과 완전히 같은지 본다
 - [x] 7단계. 패키징한 앱 `conform` "통과 56 · 실패 0 · 미실행 11" · 클라이언트 둘 · relay · 드라이버 · README — 둘째 클라이언트(13102)와 Python · Java 드라이버도 56/0/11, relay 는 55/0/12(직접 연결에서만 되는 HTTP 줄 하나 차이). Blueprint 만 쓴 프로젝트도 instrument → 패키징 → `open --pc` → `tree` 확인
 - [x] PR 전 코드 리뷰 — 나온 19개를 엔진 소스로 확인해 고치고, conform 이 못 보는 Unreal 만의 경우 17개를 `tools/unreal/edges.mjs` 로 남겼다. 소스로 띄운 게임과 패키징한 앱에서 모두 통과(2026-12-23)
+
+### P7-A 보강 (2026-12-23)
+사용자가 "다른 엔진들 기능들도 모두 언리얼에 들어간거야?" · "언리얼에만 들어가야 하는 기능들은 없어?"라고 물어 비교했고, "진행해"로 시작했다. 정한 것과 확인은 context-notes "P7-A 보강"에 있다.
+- [x] 칸에 안 들어가는 값을 거절한다. `set` 이 `1,000` 을 1 로, `1e3` 을 1 로, uint8 의 300 을 44 로 넣고 성공이라 답하던 것
+- [x] 컴포넌트 · 위젯 클래스의 `static-get` 이 클래스 기본값을 주지 않고 실패한다
+- [x] Blueprint 실행 오류(Accessed None · 0 으로 나누기)가 `errors` 에 나온다
+- [x] 충돌 설정을 안 바꾼 캐릭터도, 그 캐릭터 뒤의 것도 `click` 이 된다(`find-at` 의 `under`)
+- [x] 굴려 나간 줄 · 화면 밖 패널의 자리가 맞고 `visible` 이 false 다. `layout` 은 꺼진 것 · 굴려 나간 것 · 덮인 것을 세지 않는다(Unity 와 같다)
+- [x] 펼친 콤보박스의 줄과 메뉴를 찾아 누른다. macOS 에서 게임 창이 뒤에 있어도 펼친 목록이 닫히지 않는다
+- [x] `console`. 콘솔 명령을 실행하고 찍힌 글자를 답한다. 없는 명령은 실패
+- [x] PC 게임이 죽으면 CLI 가 엔진 로그에서 이유를 찾아 알린다
+
+### P7-A 에서 남은 것
+시험용 화면으로 재현한 것이다. 쓰는 게임이 생기면 고친다.
+- [ ] Actor 에 붙은 컴포넌트를 이름으로 못 짚는다(메시 여럿으로 만든 키패드 · 글자가 둘인 표지판). 화면 공간 WidgetComponent 의 버튼은 `find` 와 `find-at` 의 경로가 달라 `click` 이 실패한다. ExpandableArea 속 위젯과 볼륨 Actor 가 트리에 없다
+- [ ] 게임이 멈춘 사이에 받은 명령을 버리지 않는다(10초 한도는 Unity 만). 여는 데 20초가 넘는 레벨은 `scene-load` 가 실패로 끝난다. CLI 가 `Second.umap` 처럼 적은 레벨 이름에서 `.umap` 을 떼지 못한다
+- [ ] 입력. 더블클릭 이벤트가 없고, Shift 를 누른 채 `click` 에 Shift 가 안 실리고, `A+LeftShift` 는 적은 차례로 눌러 Shift 가 늦고, 여러 줄 입력의 줄바꿈이 빠지고, 스틱을 반대로 밀면 앞 방향이 남고, 커서를 숨긴 게임의 첫 `mouse-move` 가 시점을 튀게 하고, 꺼진 패널 안 입력칸에 `type` 이 된다
+- [ ] `search` 가 PlayerController 에 붙은 컴포넌트를 안 본다. 스스로 누름을 받는 UserWidget 과 Event ActorOnClicked 에 `kind` · `interactable` 이 없다. CommonUI 의 `SetIsInteractionEnabled(false)` 를 못 본다. ComboBoxKey 의 고른 값이 글자로 안 나온다
+- [ ] 값. `errors` 에 `time` 이 없고 ensure 하나가 여러 항목이다. 색 `[1,0,0]` 을 거절한다. 이름 없는 열거 조합은 빈 글자다. 2^53 을 넘는 정수는 반올림해 보인다. 바인딩한 ProgressBar 는 저장된 값을 준다
+- [ ] 키 이름 몇 개(Exclaim · DoubleQuote · LeftParen · AltGr · LeftApple …)를 모르고, `MouseScrollUp` 이 옆 단추로 눌린다. 카메라에 걸친 물체의 `rect` 가 작다
+- [ ] 에디터의 [Play] 로 돌린 게임 · 전용 서버에는 SDK 가 뜨지 않는다. 객체 안 객체의 함수(`LevelSequenceActor.SequencePlayer.GoToEndAndStop`)를 못 부른다
+- [ ] `--control-cli-port=<n>` 을 엔진이 제 `port=` 인자로도 읽는다. 그렇게 띄운 클라이언트가 방을 열면(`open <맵>?listen`) 게임 접속 포트가 7777 이 아니라 n 이 되어, 다른 클라이언트가 주소만으로는 못 들어온다. SDK 가 포트를 읽은 뒤 명령줄에서 그 인자를 빼면 된다(2026-12-23 `-game` 에서 확인)
 
 ### P7-B. Android
 - [ ] Android Studio · SDK 36 · NDK r27c(라이선스 동의는 사용자)

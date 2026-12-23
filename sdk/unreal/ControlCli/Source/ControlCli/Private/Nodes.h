@@ -3,6 +3,7 @@
 
 #include "Answer.h"
 
+class SWidget;
 class UCameraComponent;
 class UUserWidget;
 class UWidget;
@@ -70,12 +71,29 @@ namespace ControlCli
 	FIntPoint ScreenSize();
 	// 창이 앞에 없어도 입력이 닿게 프레임마다 둔다. macOS 는 지금 보는 데스크톱(Space)에 없는 창을 누를 수 없다고 본다
 	void KeepReachable();
+	// 뒤에 있던 게임 창을 누르기 전에 앞으로 꺼낸다. Waits 가 참인 동안 한 프레임씩 넘긴다. macOS 말고는 기다리지 않는다
+	struct FComing
+	{
+		bool Waits();
+
+	private:
+		double Asked = 0;
+		double Came = 0;
+	};
 	// 화면 자리를 Slate 가 쓰는 데스크톱 자리로
 	FVector2D ToDesktop(const FVector2D& At);
 	// 누를 자리. 카메라 뒤에 있거나 화면에 없으면 비어 있다
 	TOptional<FVector2D> PointOf(const UObject* N, const UCameraComponent* Camera = nullptr);
 	TOptional<FBox2D> BoxOf(const UObject* N, const UCameraComponent* Camera = nullptr);
-	FTrail FindAt(const FVector2D& At, const UCameraComponent* Camera = nullptr);
+	// 위젯에서 화면에 보이는 부분 — 넘친 것을 자르는 부모(목록)마다 깎는다. 다 잘렸으면 비어 있다
+	TOptional<FBox2D> SeenOf(const UWidget* W);
+	// 켜진 위젯마다 그것이 만든 Slate 위젯
+	using FDrawn = TMap<const SWidget*, FTrail>;
+	// 그 자리에서 누름을 받는 위젯. 자리를 여럿 볼 때 같은 Known 을 넘기면 트리를 한 번만 훑는다
+	FTrail WidgetAt(const FVector2D& At, FDrawn& Known);
+	// 맨 위 것이 먼저다. 그것이 누름을 지나치게 두면(기본 설정의 캐릭터) 그 뒤의 것이 누름을 막는 것까지 이어진다. 없으면 비어 있다.
+	// bPasses 는 끝까지 막는 것이 없었다는 뜻이다
+	TArray<FTrail> FindAt(const FVector2D& At, const UCameraComponent* Camera, bool& bPasses);
 	TSharedPtr<FJsonValue> Pair(int64 A, int64 B);
 	TSharedPtr<FJsonValue> Rect(const FBox2D& Box);
 }
