@@ -18,4 +18,6 @@ namespace ControlCli
 	// sdk-log 를 켰으면 받은 명령과 결과를 게임 로그에 한 줄 남긴다. 넣은 값은 *** 로 가린다
 	void LogCommand(const FJsonObject& C, const FJson& Reply);
 	FJson Ping();
+	// 답을 JSON 한 줄로
+	FString Print(const FJson& R);
 }

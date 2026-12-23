@@ -4,6 +4,7 @@
 #include "Commands.h"
 #include "Common/TcpSocketBuilder.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "Nodes.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
@@ -24,7 +25,7 @@ namespace ControlCli
 		ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(S);
 	}
 
-	static FString Print(const FJson& R)
+	FString Print(const FJson& R)
 	{
 		FString Out;
 		FJsonSerializer::Serialize(R.ToSharedRef(), TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out));
@@ -37,6 +38,9 @@ namespace ControlCli
 		int32 Port = DefaultPort;
 		if (!FParse::Value(FCommandLine::Get(), TEXT("-control-cli-port="), Port) || Port < 1 || Port > 65535) Port = DefaultPort;
 		Listen(Port);
+		FString Address;
+		GConfig->GetString(TEXT("ControlCli"), TEXT("Relay"), Address, GGameIni);
+		if (!Address.TrimStartAndEnd().IsEmpty()) Relay = MakeShared<FRelay>(Address.TrimStartAndEnd(), Port == DefaultPort ? 0 : Port, [this](FString Line, FRelay::FReply Reply) { Queue.Add({ INDEX_NONE, MoveTemp(Line), MoveTemp(Reply) }); });
 	}
 
 	FServer::~FServer()
@@ -67,6 +71,7 @@ namespace ControlCli
 
 	void FServer::Close()
 	{
+		Relay.Reset();
 		Queue.Empty();
 		for (const FPeer& P : Peers) Destroy(P.Socket);
 		Peers.Empty();
@@ -76,9 +81,9 @@ namespace ControlCli
 
 	void FServer::Tick()
 	{
-		if (!Listener) return;
+		if (!Listener && !Relay) return;
 		bool bPending = false;
-		while (Listener->HasPendingConnection(bPending) && bPending)
+		while (Listener && Listener->HasPendingConnection(bPending) && bPending)
 		{
 			FSocket* S = Listener->Accept(TEXT("ControlCliPeer"));
 			if (!S) break;
@@ -91,6 +96,7 @@ namespace ControlCli
 			Destroy(Peers[i].Socket);
 			Peers.RemoveAt(i);
 		}
+		if (Relay) Relay->Tick();
 		KeepReachable();
 		TickLevels();
 		TickRecords();

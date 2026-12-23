@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Answer.h"
+#include "Relay.h"
 
 class FSocket;
 
@@ -31,6 +32,7 @@ namespace ControlCli
 
 		struct FItem
 		{
+			// relay 로 온 것은 INDEX_NONE
 			int32 Peer;
 			FString Line;
 			TFunction<void(const FString&)> Reply;
@@ -45,6 +47,8 @@ namespace ControlCli
 		void Run();
 
 		FSocket* Listener = nullptr;
+		// 주소가 없으면 비어 있다
+		TSharedPtr<FRelay> Relay;
 		TArray<FPeer> Peers;
 		int32 LastId = 0;
 		// 받은 차례. 여러 프레임 걸리는 명령이 끝나야 다음을 꺼낸다
