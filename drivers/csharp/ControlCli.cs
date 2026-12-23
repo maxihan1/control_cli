@@ -448,8 +448,8 @@ public class Game
     /// <summary>conform --driver 의 다리 — stdin 명령 한 줄을 이 드라이버 메서드로 보내고 답을 stdout 한 줄로</summary>
     public static void Bridge(Game game)
     {
-        var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-        var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+        var stdout = new StreamWriter(System.Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
+        var stdin = new StreamReader(System.Console.OpenStandardInput(), new UTF8Encoding(false));
         for (string? line; (line = stdin.ReadLine()) is not null;)
         {
             var command = JsonNode.Parse(line)!.AsObject();
