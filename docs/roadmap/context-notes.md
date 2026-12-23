@@ -459,3 +459,74 @@
 - CI. sdk-compile(2021.3 · 2022.3 · 6000.0 · meta) · cli(ubuntu · windows) · drivers · godot export 통과. sample run 50718545517 은 빌드 10개가 모두 통과했고 `conform-windows`(Unity 6000.0.84f1 · Input System · SDK 0.22.0) 첫째 · 둘째 클라이언트가 "통과 66 · 실패 0 · 미실행 1"이며 HTTP 줄이 통과한다
 - relay 의 잘못된 hello 는 고치기 전 `dist/relay.js` 에 `hello null` · `hello {"deviceId":123}` 을 보내 uncaughtException 으로 죽는 것을 먼저 봤다. `hello 7` 은 key `?@` 로 목록에 들었다
 - 진척 페이지(https://claude.ai/artifact/Y4ZUdJiXPeE4NGSx8oxNWK)는 이 세션의 artifact 도구에서 찾지 못해 고치지 못했다
+
+## 2026-12-23 — 새 맥 엔진 환경
+
+- 사용자 "먼저 언리얼 설치하고 작업 계획 세워줘" · "맥을 교체해서 다른 엔진들도 환경 세팅은 해줘야겠다". 옛 맥에 있던 엔진은 Unity 6000.3.10f1 하나였고 Godot 은 없이 CI 결과물로 확인했다. 새 맥에는 둘 다 깔았다. GameMaker · RPG Maker · CryEngine 은 시작 전이라 넣지 않았다
+- Unity 는 Hub 4.0.4 와 에디터 6000.3.10f1(macOS · Linux 모듈). Hub 4 부터 명령줄 설치가 따로 나온 Unity CLI(`~/.local/bin/unity`)로 옮겨져 그것으로 깔았다. Android 모듈은 SDK 라이선스 동의가 필요해 사용자에게 남겼다
+- Godot 은 `/Applications/Godot.app` 4.7.2(CI 와 같은 판)와 export 템플릿. 이 맥에서 `sample-godot` 을 instrument → export → conform 해서 "통과 55 · 실패 0 · 미실행 12"로 옛 기록과 같다
+- 같은 앱을 내장 화면에 띄우면 "통과 54 · 실패 1"이다(SideCamera find-at 이 ScrollList 를 집는다). 샘플 창 540×960 이 내장 화면(쓸 수 있는 높이 863pt)에 안 들어가 540×616 으로 잘려서다. 외부 모니터(1080)에 띄우면(`--screen 1`) 통과한다. 고친 것은 없다
+- Xcode 를 깔면 `xcode-select` 가 Xcode 로 바뀌어, 라이선스에 동의하기 전까지 이 맥의 git · clang · python3 이 모두 멈춘다. 그동안은 `DEVELOPER_DIR=/Library/Developer/CommandLineTools` 를 앞에 붙이면 된다
+
+## 2026-12-23 — P7 설계 ([p7-plan.md](p7-plan.md))
+
+- 버전은 5.9.0 을 제안한다. 2026-12-10 에 나온 UE5 의 마지막 큰 버전이다. macOS 27 + Xcode 27 에서 게임 패키징이 "Touch UBT generated tiles" 로 깨지던 결함(UE-396802)은 5.8.4 에서 고쳤다고 Epic 이 답했다(https://forums.unrealengine.com/t/ue5-8-unable-to-build-game-on-macos-27/2746676). 5.9.0 소스에서도 확인했다. `Utils.RunLocalProcess(LocalProcess, bProvideEmptyStandardInput: true)` 가 xcodebuild 를 띄운다. 실제로 굽는 것은 0단계 첫 항목이다
+- 로드맵의 "5.4 이상"은 코드를 그 버전에서도 컴파일되게 쓴다는 뜻으로 남기고, 지원한다고 적는 것은 conform 까지 돌린 버전만으로 한다. 옛 버전은 Xcode 도 옛것이 필요해 버전마다 드는 비용이 크다
+- 이름을 에디터 라벨 · 클래스 이름 + 순번으로 한 것은 AltTester 가 1.3.0 에서 바꾼 규칙과 같다(FAQ "widgets no longer have a _C_<number> suffix, and actors use their label from the editor"). 처음부터 이렇게 하면 나중에 케이스 주소를 다 바꾸는 일이 없다
+- 라벨을 cook 때 따로 구워 넣는 editor 모듈을 생각했다가 뺐다. 엔진이 Development 빌드에 이미 싣는다
+- 저장 값은 SaveGame 슬롯이다(plan.md 엔진 표 그대로). GameUserSettings.ini 도 봤지만 `pref-clear` 가 해상도 · 품질 설정까지 지운다. 게임 진행도 대부분 SaveGame 에 있다
+- `visible` 은 처음부터 넣는다. Godot 은 명세 대상이 아니라 뺐지만 Unreal 은 PC 호환성 점검에 쓸 가능성이 높고, 위젯 투명도와 자리만 보면 된다
+- 가상 패드(`pad`)는 뺐다. Unreal 에서 콘솔별 버튼 그림을 바꾸는 방법이 게임마다 다르다(CommonUI 를 쓰는지에 따라). 패드 버튼 키는 되므로 조작은 막히지 않는다
+
+## 2026-12-23 — P7 0단계 실측
+
+- 쓰고 버리는 플러그인과 게임으로 쟀다. 저장소에는 넣지 않았다. 결과 표와 걸린 시간은 p7-plan.md "0단계 결과"
+- `FSlateUser::OverrideCursor` 를 public 으로 적었던 것이 틀렸다(protected). 소스를 grep 으로만 보고 접근 제한자를 확인하지 않았다. 엔진이 같은 일을 하는 `UsePlatformCursorForCursorUser` 를 public 으로 주고 있어 커서 클래스를 따로 만들지 않아도 된다
+- 첫 hover 가 풀리는 이유. `FSceneViewport` 가 게임 시작 때 숨긴 커서를 첫 이동에서 `SetMousePos(MousePosBeforeHiddenDueToCapture)` 로 화면 가운데에 되돌린다. 창이 뒤에 있는 것과는 상관없다. 처음에는 뒤에 있어서 풀리는 줄 알았다가 `-LogCmds="LogSlate VeryVerbose"` 로 커서가 옮겨진 줄을 보고 알았다
+- 터치가 창을 앞으로 꺼내는 곳은 `FSlateApplication::RoutePointerDownEvent` 의 `PLATFORM_MAC` 부분이다. 끄는 설정이 없다
+- 새로 구운 앱의 첫 실행이 21~23초 뒤에 꺼지는 이유. `FEngineLoop::Exit` 이 `TPrecachePipelineCacheBase::WaitTasksComplete` 에서 기다린다. 그 앱의 Metal 캐시(`$(getconf DARWIN_USER_CACHE_DIR)<번들 id>`)를 지우면 21.3초로 다시 재현되고, 그다음부터는 바로 꺼진다
+- 로그 위치. 패키징한 앱은 샌드박스라 `~/Library/Containers/<번들 id>/Data/Library/Logs/<프로젝트>/<프로젝트>.log`, `-game` 은 `~/Library/Logs/<프로젝트>/<프로젝트>.log`
+- 맵은 Python commandlet 으로 만든다. `spawn_actor_from_object` 는 commandlet 에서 None 을 준다. `spawn_actor_from_class` 로 만들고 mesh 를 따로 넣는다. 같은 이름의 맵이 있으면 `new_level` 이 실패하니 먼저 지운다
+- Epic Games Launcher(20.3.3 · 20.3.13)가 이 맥에서 두 번 스스로 꺼졌다. 설치는 [Unreal Engine] 탭의 설치 버튼으로 시작해 16분 걸렸다(44GB)
+
+## 2026-12-23 — P7 4단계
+
+- 게임 창이 지금 보는 데스크톱(Space)에 없으면 `find-at` 이 아무것도 못 찾았다. 3단계에서 통과한 줄이 11분 뒤 실패해서 알았다. 맥의 `FMacWindow::IsPointInWindow` 가 `bIsOnActiveSpace` 가 거짓이면 창 밖이라고 답한다. 입력도 같은 함수를 거치므로 그대로 두면 다른 데스크톱으로 옮겨 가는 순간 모든 입력이 안 먹는다. 이 값을 읽는 곳이 엔진에 이 함수 하나뿐이라 SDK 가 프레임마다 참으로 되돌린다(`KeepReachable`)
+- `ImportText_Direct` 는 없는 에셋 경로를 넣으면 실패하지 않고 null 을 넣는다. 객체 칸은 `StaticLoadObject` 로 직접 찾아 없으면 실패로 답한다
+- `Hidden` 인 위젯은 꺼진 것으로 센다. `set TextBlock.Visibility Hidden` 뒤에는 `--inactive` 로 찾아 되돌린다
+
+## 2026-12-23 — P7 5단계
+
+- 여러 프레임에 걸친 명령은 C++20 coroutine(`Script.h`)으로 쓴다. 단계 목록을 손으로 만드는 것보다 Godot SDK 의 `await` 와 같은 차례로 읽힌다
+- macOS 에서 창이 앞으로 나오는 곳은 `RoutePointerUpEvent` 다. 손가락이나 왼쪽 단추를 뗄 때마다 엔진이 앱을 앞으로 꺼낸다. 끄는 설정이 없다. 창이 다른 데스크톱(Space)에 있으면 화면이 그쪽으로 넘어간다. AppKit 함수를 가로채면 막을 수 있지만 맥에서만 나는 일이라 하지 않았다
+- 진짜 마우스를 움직이면 엔진이 커서를 다시 가져간다(`FSlateApplication::OnMouseMove`, 네 번째 이동부터). `mouse-move` 뒤에 사람이 마우스를 건드리면 hover 가 풀린다
+- Unreal 의 마우스 바퀴는 세로뿐이다. `scroll --dx` 는 조용히 넘기지 않고 실패로 답한다
+- `JoystickButton16~19` 와 6 · 7 은 진짜 패드처럼 축 값과 누름을 함께 보낸다. 게임이 어느 쪽을 묶었든 닿는다
+- 패드 2~4번은 처음 쓸 때 장치를 꽂은 것으로 등록한다. 1번 플레이어의 입력에는 섞이지 않는다
+- `pointer` 의 down · up 만으로는 UMG 버튼이 눌리지 않는다. 버튼은 hover 와 capture 까지 본다. 누르기는 `click` 이다
+
+## 2026-12-23 — P7 6단계
+
+- 레벨 이름은 에셋 목록(`IAssetRegistry`)에서 `UWorld` 만 골라 찾는다. `SearchForPackageOnDisk` 는 패키징하면 맵이 파일로 없어 못 찾고, `GetFirstPackageByName` 은 이름이 같은 다른 에셋을 집을 수 있다
+- 더해 여는 레벨은 이름을 `<레벨>_ControlCli` 로 고정한다. 그래야 다시 열어도 저장된 Actor 의 `@id` 가 같다. 닫히는 중인 레벨은 다 치워질 때까지 열린 것으로 센다. 바로 다시 열 때 치우다 만 레벨을 되살리지 않기 위해서다
+- 로그의 `stack` 에는 로그 카테고리를 싣는다. Unreal 로그에는 호출 자리가 없고, 어디서 온 줄인지는 카테고리가 알려 준다
+- 시간 배율은 레벨을 하나로 바꾸면 1 로 돌아간다. Unreal 은 배율이 레벨 설정에 있어서다. 0 배로 두어도 입력과 명령은 받는다
+- `TargetPoint` 는 엔진이 게임에서 늘 숨기는 Actor 라 꺼진 것으로 센다. 샘플의 `SecondSaved` · `SecondMarker` 는 `StaticMeshActor` 로 바꿨다
+- 맵을 다시 만들 때 Python commandlet 안의 `delete_asset` 은 먹히지 않는다. `check.sh` 가 파일을 지우고 부른다
+
+## 2026-12-23 — P7 7단계
+
+- 패키징은 `-game` 에서 안 드러난 것을 하나 잡았다. `IPluginManager::GetModuleOwnerPlugin` 은 에디터 빌드에만 있어 앱에서는 컴파일이 안 된다. SDK 를 고치면 PR 전에 한 번은 `check.sh --package` 를 돌린다
+- relay 에 한 PC 의 클라이언트 둘이 붙으면 첫째를 고를 수 없던 것은 엔진과 상관없는 CLI 결함이었다. 둘째의 key 가 첫째의 key 뒤에 `:13102` 를 붙인 것이라 `--game` 에 첫째 key 를 주면 늘 둘이 맞았다. key 가 그대로 맞으면 먼저 고른다
+- relay 의 기기 id 는 `GetDeviceId()` 이고, 그것이 비어 있는 PC 는 `GetLoginId()`(그 컴퓨터의 로그인 id)다
+- 드라이버 실측은 Python · Java 로 했다(둘 다 56/0/11). 이 맥에 dotnet · Robot 이 없어 C# · Robot 은 CI `drivers` 잡이 가짜 표준 화면으로 본다
+
+## 2026-12-23 — P7-A 코드 리뷰
+
+- PR 전 리뷰에서 나온 19개를 엔진 소스로 확인해 모두 고쳤다. conform 은 표준 화면만 봐서 하나도 못 잡았다. 그래서 Unreal 만의 경우를 샘플에 넣고(`SampleEdges.h`, `static-call Edge.Make` 로 부를 때만 생긴다) `tools/unreal/edges.mjs` 17개로 남겼다. 고치기 전 코드에서 모두 실패하는 것을 먼저 봤다
+- 게임을 죽이던 것 셋. 에셋 경로 형식이 아닌 글자를 `StaticLoadObject` 에 넘기면(`//BP_Enemy`) 엔진이 Fatal 을 낸다. 1024자 이상을 `FName` 으로 만들어도 죽는다. 찾기만 할 때는 `FNAME_Find` 로 만든다. 저장된 값이 빈 Getter 객체 칸을 지나 `set` 할 때는 경로를 두 번 따라가던 것을 한 번으로 합쳤다
+- 게임이 `[Online.HttpManager https]` 허용 목록을 두면 `IWebSocket::Connect` 안에서 바로 실패 알림이 온다. 그때 소켓을 놓으면 엔진이 해제된 메모리를 만진다. 이 맥에서는 되풀이해도 죽지 않았지만 `Connect` 가 끝날 때까지 들고 있게 고쳤다
+- Getter · Setter 는 참거짓을 첫 바이트에 주고받는다. 비트로 저장하는 칸(`uint8 bIsEnabled:1`)은 자리가 달라 옮겨 적어야 한다. 그대로 읽으면 `bIsEnabled` 가 늘 false 다
+- 월드에 놓인 `WidgetComponent` 의 위젯은 제 그림판(가상 창) 기준 좌표를 갖는다. 엔진의 `GetLocalHitLocation` 을 거꾸로 풀어 카메라로 비춘다. 게임이 `bReceiveHardwareInput` 을 켜 둔 판은 `click` 도 된다. 원통으로 휜 판은 자리를 주지 않는다
+- 화면에서 뗀 위젯은 다음 GC(기본 60초)까지 살아 있다. `watch` 는 그려지지 않는 위젯을 없어진 것으로 보고 다시 찾는다. 찾는 데 든 시간의 20배를 쉬어 큰 맵에서도 프레임을 5% 넘게 쓰지 않는다
+- 엔진은 에디터 바이너리로 띄운 게임이 죽으면 로그를 Epic 으로 보낸다(기본값이 켜짐). 로그에 컴퓨터 이름과 경로가 든다. `check.sh` 는 `bSendUnattendedBugReports=False` 로 끈다. 게임을 일부러 죽이는 시험은 그 인자를 붙여 띄운다

@@ -27,7 +27,7 @@
 | 플랫폼 | Android · iOS · Windows · macOS | ✓ | — |
 | 플랫폼 | Linux · WebGL | ✓ Linux(PC 길 · Docker 실측, P3-C) · WebGL(브라우저 → relay, P3-B) | P3 |
 | 엔진 | Unity | ✓ | — |
-| 엔진 | Unreal(+ 사용자가 고른 Godot · GameMaker · RPG Maker · CryEngine) | ✓ Godot(`sdk/godot` · P6). Unreal · GameMaker · RPG Maker · CryEngine 은 사용자 결정을 기다린다 | P6~P10 |
+| 엔진 | Unreal(+ 사용자가 고른 Godot · GameMaker · RPG Maker · CryEngine) | ✓ Godot(`sdk/godot` · P6) · Unreal(`sdk/unreal` · P7-A macOS). GameMaker · RPG Maker · CryEngine 은 사용자 결정을 기다린다 | P6~P10 |
 | 드라이버 | C# · Python · Java · Robot Framework | ✓ `drivers/`(P4 — `protocol/commands.json` 에서 생성, 언어마다 `conform --driver`) · TS(CLI · test_platform kit) | P4 |
 | Desktop | AI 확장(MCP) | ✓ `control-cli mcp`(P1 — 도구는 `protocol/commands.json` + 세션 도구) | — |
 | Desktop | 인스펙터(트리 · 컴포넌트 · 메서드) · Recorder(단계 · assertion) · 테스트 생성 · 기록 돌리기 · 마지막 연결 기억 | ✓ `control-cli inspect`(로컬 웹 화면) · Recorder(기록 → TS · Python · C# · Java · Robot) · `replay` · `last-open.json` | P5 |
@@ -77,7 +77,7 @@
 | **P4** 드라이버 | Python · C# · Java · Robot — `protocol/commands.json` 에서 얇게 만든다 | 언어마다 `conform` 을 그 언어로 | 1주 |
 | **P5** 인스펙터 · Recorder | `control-cli inspect`(로컬 웹 화면 — 트리 · 상세 · 스크린샷 · 누르면 명령) · 기록 → TS · Python · C# · Java · Robot 테스트 · 기록 돌리기 · 마지막 연결 기억 | 기록한 테스트가 다시 초록 | 2~3주 |
 | **P6** Godot | `sdk/godot/` 애드온(GDScript) · 표준 화면 · CI(headless export) · Android · PC · 웹 | Godot `conform` 전 줄(맞출 수 있는 것) | 1~2주 |
-| **P7** Unreal | `sdk/unreal/` C++ 플러그인 · UMG · Enhanced Input · CI(자체 러너) | Unreal `conform` | 2~4주 |
+| **P7** Unreal | `sdk/unreal/` C++ 플러그인 · UMG · Enhanced Input · 이 맥에서 스크립트로 확인(`tools/unreal/check.sh`) · macOS → Android → Windows | Unreal `conform` | 2~4주 |
 | **P8** GameMaker | `sdk/gamemaker/` 확장(GML) · 방 · 인스턴스 · HTML5 는 relay | GameMaker `conform` | 1~2주 |
 | **P9** RPG Maker | `sdk/rpgmaker/` 플러그인(JS · MZ 먼저, MV) · NW.js 는 TCP, 웹 · 모바일은 relay | RPG Maker `conform` | 1주 |
 | **P10** CryEngine | `sdk/cryengine/` C++ 플러그인 — 시작 전 할지 말지 정함(아래 위험) | CryEngine `conform` | 2~3주 |
@@ -97,8 +97,8 @@
 | 결정 | 기본값 | 물을 때 |
 |---|---|---|
 | `sdk/` 를 `sdk/unity/` 로 옮기나 | 옮긴다(박힌 ref 는 그대로 돈다) | P0 |
-| 엔진 판 | Unreal 5.4 이상 · Godot 4.5 이상(Logger — P6) · GameMaker LTS · RPG Maker MZ(MV 는 뒤) · CryEngine 5.7.1 | 각 엔진 단계 |
-| Unreal CI | 자체 러너(Epic 컨테이너는 Epic–GitHub 계정 잇기 필요, 디스크 100GB+) | P7 |
+| 엔진 판 | Unreal 5.9(다른 버전은 쓰는 게임이 생기면 — P7) · Godot 4.5 이상(Logger — P6) · GameMaker LTS · RPG Maker MZ(MV 는 뒤) · CryEngine 5.7.1 | 각 엔진 단계 |
+| Unreal CI | 붙이지 않는다. GitHub 러너는 디스크가 모자라고, 이 맥을 러너로 쓰면 PR 마다 창이 뜬다(2026-12-23 사용자 승인) | P7 |
 | GameMaker · RPG Maker CI | 사용자 라이선스로 빌드(GameMaker Igor CLI) | P8 · P9 |
 | 드라이버 만드는 법 | `protocol/commands.json` 에서 생성 | P4 |
 | 인스펙터 모양 | 로컬 웹 화면(설치 없음) | P5 |

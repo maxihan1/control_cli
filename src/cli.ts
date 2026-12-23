@@ -14,7 +14,7 @@ import { crawl, CRAWL } from './crawl.js';
 import { installAndLaunch, terminate } from './devicectl.js';
 import { Game, settled, WAIT, type At, type FindOptions, type PadType, type PingReply, type PrefType, type WaitOptions } from './game.js';
 import { inspect, INSPECT_PORT } from './inspect.js';
-import { instrument, instrumentGodot } from './instrument.js';
+import { instrument, instrumentGodot, instrumentUnreal, uproject } from './instrument.js';
 import { launch, stop } from './launch.js';
 import { driverLink, farmLink, fetchError, GAME_PORT, iosLink, rawTcp, relayLink, tcpLink, usbLink, type Command, type Reply } from './link.js';
 import { serve, VERSION } from './mcp.js';
@@ -122,7 +122,7 @@ export const HELP = `control-cli [-s=<세션>] <명령>
   release [--udid <serial>]                        폰 · PC 를 놓는다 — 팜이 깐 게임 · 데이터를 지운다(PC 는 녹화 받는 주소도)
   release --all                                    세션마다 잡은 폰 · PC 를 모두 놓는다(여러 디바이스 — 세션 하나에 디바이스 하나, -s=<세션> hold)
   ui-check on|off [--udid <serial>]                잡은 PC 의 게임 화면 UI 점검 — 켜진 동안 누르기 · 키 · 포인터 · 스크롤 직전에 VISION 이 찍고, 끝나면 AI 가 ui-check.json 에 의심을 적는다
-  instrument <Unity · Godot 프로젝트 폴더> [--ref <커밋>] [--relay <주소>]  QA 빌드에 SDK 를 넣는다 — relay 주소를 주면 게임이 그리로 건다(Godot 는 이 CLI 에 실린 SDK · --ref 없음)
+  instrument <Unity · Godot · Unreal 프로젝트 폴더> [--ref <커밋>] [--relay <주소>]  QA 빌드에 SDK 를 넣는다 — relay 주소를 주면 게임이 그리로 건다(Godot · Unreal 은 이 CLI 에 실린 SDK · --ref 없음)
   help · --version                                 이 목록 · CLI 판(instrument 가 기본으로 받는 SDK tag v<판> 과 같다)
 
 주소는 오브젝트 이름(하나뿐일 때) · /Canvas/Panel/Slot[2] 경로 · //*[@tag=Player] · //*[contains(@name,Slot)] · //*[@text=OK]/.. 선택자(AltTester PATH 꼴).
@@ -226,7 +226,7 @@ export async function run(argv: string[], o: Options): Promise<string> {
     const address = values.relay ? args.find((a) => /^(ws|http)s?:\/\//.test(a)) : undefined;
     if (values.relay && !address) throw new Error('--relay 뒤에 게임이 걸 주소(ws:// · wss://)를 줍니다');
     const folders = args.filter((a) => a !== address);
-    if (folders.length !== 1) throw new Error('instrument <Unity · Godot 프로젝트 폴더> [--ref <태그 · 커밋>] [--relay <주소>] 꼴이어야 합니다');
+    if (folders.length !== 1) throw new Error('instrument <Unity · Godot · Unreal 프로젝트 폴더> [--ref <태그 · 커밋>] [--relay <주소>] 꼴이어야 합니다');
     const gameAddress = address?.replace(/^http/, 'ws');
     // Godot 는 project.godot 로 알아본다 — SDK 는 이 CLI 에 실린 판이라 --ref 를 받지 않는다.
     if (existsSync(join(folders[0], 'project.godot'))) {
@@ -235,6 +235,16 @@ export async function run(argv: string[], o: Options): Promise<string> {
       return [
         `Godot SDK(${VERSION}) 를 addons/control_cli 에 넣고 autoload ControlCli 를 project.godot 에 더했습니다`,
         ...(gameAddress ? [`relay 주소를 구웠습니다 — 게임이 ${gameAddress} 로 겁니다`] : []),
+      ].join('\n');
+    }
+    // Unreal 은 .uproject 로 알아본다. SDK 는 Godot 처럼 이 CLI 에 실린 판이다.
+    if (uproject(folders[0])) {
+      if (values.ref) throw new Error('Unreal SDK 는 이 CLI 에 실린 판을 넣습니다. --ref 는 Unity 만 받습니다(다른 판은 그 판의 CLI 로)');
+      instrumentUnreal(folders[0], gameAddress);
+      return [
+        `Unreal SDK(${VERSION}) 를 Plugins/ControlCli 에 넣고 .uproject 에서 켰습니다`,
+        ...(gameAddress ? [`relay 주소를 구웠습니다 — 게임이 ${gameAddress} 로 겁니다`] : []),
+        'Development 구성으로 빌드합니다. Shipping 빌드에는 SDK 가 들어가지 않습니다',
       ].join('\n');
     }
     const { asmdefs, warnings } = instrument(folders[0], ref, gameAddress);
@@ -1017,6 +1027,9 @@ async function pickGame(url: string, headers: Record<string, string>, want: stri
   for (;;) {
     let games = await relayGames(url, headers);
     if (before) games = games.filter((g) => !before.some((b) => b.key === g.key && b.since === g.since));
+    // 한 PC 의 둘째 클라이언트 key 는 첫째 key 뒤에 :<포트> 가 붙은 것이다. key 가 그대로 맞으면 그것을 먼저 고른다.
+    const exact = games.find((g) => g.key === want);
+    if (exact) return exact;
     if (want !== undefined) games = games.filter((g) => [g.key, g.app, g.model, g.device].some((v) => v.includes(want)));
     if (games.length === 1) return games[0];
     if (games.length > 1) throw new Error([`게임이 ${games.length}개 붙어 있습니다 — --game 으로 고릅니다`, ...games.map((g) => `  ${gameLine(g)} (${g.key})`)].join('\n'));

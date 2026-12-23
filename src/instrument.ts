@@ -1,4 +1,4 @@
-// QA 빌드 직전에 Unity 프로젝트에 SDK 패키지와 asmdef 참조를, Godot 프로젝트에 애드온과 autoload 를 더한다 — 게임 저장소에는 SDK 를 넣지 않고 빌드 잡에서만
+// QA 빌드 직전에 Unity 프로젝트에 SDK 패키지와 asmdef 참조를, Godot 프로젝트에 애드온과 autoload 를, Unreal 프로젝트에 플러그인을 더한다 — 게임 저장소에는 SDK 를 넣지 않고 빌드 잡에서만
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
@@ -120,4 +120,45 @@ export function instrumentGodot(project: string, relayAddress?: string): void {
   rmSync(dest, { recursive: true, force: true });
   cpSync(GODOT_SDK, dest, { recursive: true });
   writeFileSync(file, text);
+}
+
+// ── Unreal ─────────────────────────────────────────────
+
+// CLI 에 실린 Unreal SDK. Godot 처럼 CLI 판 = SDK 판이라 --ref 를 받지 않는다.
+export const UNREAL_SDK = join(import.meta.dirname, '..', 'sdk', 'unreal', 'ControlCli');
+
+// 프로젝트 폴더의 .uproject. 없으면 Unreal 프로젝트가 아니다.
+export function uproject(project: string): string | undefined {
+  const files = readdirSync(project).filter((f) => f.endsWith('.uproject'));
+  if (files.length > 1) throw new Error(`${project} 에 .uproject 가 여럿입니다(${files.join(' · ')}). 하나만 있는 폴더를 줍니다`);
+  return files[0] && join(project, files[0]);
+}
+
+// 에디터는 ASCII 밖의 글자가 있으면 UTF-16(BOM)으로 저장한다. 읽은 인코딩 그대로 다시 쓴다.
+function rewrite(file: string, edit: (text: string) => string): void {
+  const bytes = existsSync(file) ? readFileSync(file) : Buffer.alloc(0);
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8';
+  const text = bytes.toString(encoding);
+  const bom = text.startsWith('\ufeff') ? '\ufeff' : '';
+  writeFileSync(file, bom + edit(text.slice(bom.length)), encoding);
+}
+
+// Unreal QA 빌드 직전 — 플러그인을 Plugins/ControlCli 에 새로 넣고 .uproject 에서 켠다. relay 주소는 패키징에 실리는 Config/DefaultGame.ini 에 쓴다.
+export function instrumentUnreal(project: string, relayAddress?: string): void {
+  const file = uproject(project);
+  if (!file) throw new Error(`${project} 에 .uproject 가 없습니다`);
+  rewrite(file, (text) => {
+    const p = JSON.parse(text) as { Plugins?: { Name: string; Enabled: boolean }[] };
+    const others = (p.Plugins ?? []).filter((x) => x.Name !== 'ControlCli');
+    return JSON.stringify({ ...p, Plugins: [...others, { Name: 'ControlCli', Enabled: true }] }, null, '\t') + '\n';
+  });
+  const ini = join(project, 'Config', 'DefaultGame.ini');
+  if (relayAddress !== undefined || existsSync(ini)) {
+    mkdirSync(dirname(ini), { recursive: true });
+    // ini 도 [구역] 아래 key=value 라 godotSetting 을 그대로 쓴다.
+    rewrite(ini, (text) => godotSetting(text, 'ControlCli', 'Relay', relayAddress));
+  }
+  const dest = join(project, 'Plugins', 'ControlCli');
+  rmSync(dest, { recursive: true, force: true });
+  cpSync(UNREAL_SDK, dest, { recursive: true });
 }

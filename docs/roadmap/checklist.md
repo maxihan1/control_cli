@@ -7,7 +7,7 @@
 - **P6 Godot 끝** — PR #28 합침 · `v0.12.0`(CLI 0.12.0 · Unity SDK 0.10.0 그대로 · Godot SDK 0.1.0). `sdk/godot/addons/control_cli` GDScript autoload, `instrument <Godot 프로젝트>` 가 실린 애드온을 넣는다. conform 은 `ping.engine` 으로 표준 화면 낱말 표(`src/conform.ts` 의 `UNITY` · `GODOT`)를 고른다. CI `godot` 잡 · 이 맥 macOS 앱 · 웹 모두 47/0/6. Android(USB 폰)도 47/0/6 — P6 칸 다 닫음. Godot 은 이 맥에 없다 — CI 결과물(`godot-sample-4.7.2`)을 받아 실측(README 「개발」)
 - **P5 인스펙터 · Recorder 끝** — PR #29 합침 · `v0.13.0`(CLI 0.13.0 · Unity SDK 0.10.0 · Godot SDK 0.1.0 그대로). `control-cli inspect`(로컬 웹 화면 · 토큰) · Recorder(`src/recorder.ts` — 동작 셋 · 확인 둘 → TS · Python · C# · Java · Robot) · `replay` · `export` · 마지막 open 연결(`last-open.json`) · 세션이 `open --port` 를 기억. 이 맥 Unity · Godot macOS 앱으로 기록 → replay · TS · Python · Java 초록, C# · Robot 은 CI `drivers` 잡
 - **콘솔별 가상 패드 · Windows 지원(2026-11-17 사용자 승인)** — 따로 선 줄기다. C1 · C2 끝(`v0.15.0`), C3 은 Windows PC 가 와야 해서 기다린다. 칸과 다음 걸음은 [docs/console/checklist.md](../console/checklist.md)
-- **다음 P7 Unreal — 사용자 결정 기다림(세션 안 띄움)** — 이 맥에 Unreal 이 없고 CI 러너가 정해지지 않았다(plan.md 「열린 결정」 Unreal CI — 자체 러너 · Epic 컨테이너는 Epic–GitHub 계정 잇기 · 디스크 100GB+). 사용자가 ① 러너(이 맥에 UE 5.4+ 를 깔아 self-hosted · 다른 기계 · Epic 컨테이너) ② 판을 정하면 그때 `p7-plan.md` 부터. P8 GameMaker · P9 RPG Maker 도 라이선스(Igor CLI · MZ 코어 스크립트)라 같은 까닭으로 기다린다
+- **P7-A Unreal(macOS) 끝**(2026-12-23). `v0.31.0`(CLI 0.31.0 · Unreal SDK 0.1.0 · Unity · Godot SDK 그대로). `sdk/unreal/ControlCli` C++ 플러그인, 표준 화면 `sample-unreal/`, 확인은 CI 없이 이 맥에서 `tools/unreal/check.sh`(20초, `--package` 는 2~5분). 계획은 [p7-plan.md](p7-plan.md). 다음은 P7-B Android 이고, Android Studio 설치와 라이선스 동의(사용자)를 기다린다. P7-C Windows 는 UE 를 깐 PC 를 기다린다. 새 맥에 엔진을 깐 상태는 context-notes "새 맥 엔진 환경". P8 GameMaker · P9 RPG Maker 는 라이선스(Igor CLI · MZ 코어 스크립트)를 기다린다
 - **리니지 라이크 대비 L1~L5(2026-12-02 사용자 "하나씩 진행하자")**. L1 화면 글자 기록 → L2 값 변경 감시 → L3 딕셔너리 키 읽기 → L4 클라이언트마다 다른 포트 → L5 값 검색 차례로 이어 달린다. 이유 · 고칠 곳은 [plan.md](plan.md) 6절, 칸은 이 파일 맨 끝 `## L1` ~ `## L5`, 계획은 `lN-plan.md`
 - **L1 화면 글자 끝** — PR #58 · `v0.20.0`(CLI 0.20.0 · Unity SDK 0.15.0 · Godot SDK 0.3.0). `texts [번호]` 는 처음 부른 때부터 SDK 가 매 프레임 화면 글자를 훑어 새로 뜨거나 바뀐 글자를 경로와 함께 남긴다(Unity `ScreenTexts.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`).
 - **L2 값 변경 감시 끝**. PR #59 · `v0.21.0`(CLI 0.21.0 · Unity SDK 0.16.0 · Godot SDK 0.4.0). `watch <ref|주소> <컴포넌트.칸>` · `watch <타입.칸>`(static)으로 등록하면 SDK 가 매 프레임 읽어 바뀐 프레임마다 `changes` 에 `before → value` 한 줄을 남긴다(Unity `Watches.cs` · `LateUpdate`, Godot `game_state.gd` · `_process`). 읽기는 `get` · `static-get` 함수를 그대로 부르므로 L3 딕셔너리 키는 칸 경로(Unity `Props.Walk` · Godot `props.gd` `_walk`)만 고치면 `watch` 에도 든다
@@ -130,10 +130,28 @@
 - [x] Android export · USB conform — CI export 잡이 미리 지은 템플릿 APK 로 디버그 APK(arm64 · 잡마다 새 debug keystore, 패키지 `com.maxihan1.controlcli.godot`)를 굽는다. run 43402867597 의 APK 를 RF9R408GKRR 에 adb 로 깔아 `open --usb` → 「통과 47 · 실패 0 · 미실행 6」(일시정지 줄은 Appium 없는 USB 라 미실행), adb 로 홈 → 다시 켜기에 `events` 가 `game.paused` · `game.resumed` 를 줬다(손 확인)
 
 ## P7. Unreal
-- [ ] 설계 · 구현 계획(판 · CI 러너 정함)
-- [ ] `sdk/unreal/` 플러그인 · instrument
-- [ ] 표준 화면(UMG) · CI
-- [ ] `conform` 초록
+
+셋으로 나눈다. P7-A macOS → P7-B Android → P7-C Windows · 러너. 설계 · 구현 계획은 [p7-plan.md](p7-plan.md).
+
+### P7-A. macOS
+- [x] 설계 · 구현 계획 — [p7-plan.md](p7-plan.md). 2026-12-23 사용자 승인
+- [x] 이 맥 준비 — Xcode 27.3 · UE 5.9.0(`/Users/Shared/Epic Games/UE_5.9`, Android 옵션은 아직 없음) · Metal Toolchain
+- [x] 0단계. 먼저 실측할 것 여섯 가지와 빌드 시간 — 여섯 가지 다 된다. p7-plan.md "0단계 결과"
+- [x] 1단계. Server · ping · `instrument` · caps 테스트 — 이 맥 `-game` 에서 ping · 깨진 줄 · HTTP 줄 끊기 · 한 연결 300개 · 둘째 클라이언트 13102 · 끌 때 포트 닫기 확인
+- [x] 2단계. 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh` — 빌드 · 맵 만들기 · 화면(스크린샷) · Error 로그 없음까지 봤다. conform 은 `open` 이 `tree` 를 써서 3단계부터 돌린다
+- [x] 3단계. 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout — 이 맥 `-game` conform 통과 10 · 실패 0
+- [x] 4단계. 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts — 이 맥 `-game` conform 통과 24 · 실패 0. 틀린 이름 · 타입 · 경로와 구조체 안쪽 쓰기 · 엔진 함수 호출은 직접 물어 확인
+- [x] 5단계. 입력 전부 — 이 맥 `-game` conform 통과 44 · 실패 0. 마우스 단추 · 패드 2번 · 스틱 음수 · 잠긴 입력칸 · 한도 넘는 값은 직접 물어 확인
+- [x] 6단계. 레벨 · 시간 배율 · 저장 값 · 로그 · 알림 · 스크린샷 — 이 맥 `-game` conform 통과 56 · 실패 0 · 미실행 11(목표와 같다). `protocol.test` 는 `commands.json` 과 완전히 같은지 본다
+- [x] 7단계. 패키징한 앱 `conform` "통과 56 · 실패 0 · 미실행 11" · 클라이언트 둘 · relay · 드라이버 · README — 둘째 클라이언트(13102)와 Python · Java 드라이버도 56/0/11, relay 는 55/0/12(직접 연결에서만 되는 HTTP 줄 하나 차이). Blueprint 만 쓴 프로젝트도 instrument → 패키징 → `open --pc` → `tree` 확인
+- [x] PR 전 코드 리뷰 — 나온 19개를 엔진 소스로 확인해 고치고, conform 이 못 보는 Unreal 만의 경우 17개를 `tools/unreal/edges.mjs` 로 남겼다. 소스로 띄운 게임과 패키징한 앱에서 모두 통과(2026-12-23)
+
+### P7-B. Android
+- [ ] Android Studio · SDK 36 · NDK r27c(라이선스 동의는 사용자)
+- [ ] arm64 APK → USB 폰 `conform` 실패 0
+
+### P7-C. Windows · 러너
+- [ ] UE 를 깐 Windows PC 가 정해지면 계획
 
 ## P8. GameMaker
 - [ ] 설계 · 구현 계획(주소 꼴 · 라이선스 빌드)

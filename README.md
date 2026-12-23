@@ -1,8 +1,9 @@
 # control_cli
 
-Unity · Godot 게임을 자동화 테스트로 조작하는 SDK 와 CLI.
+Unity · Godot · Unreal 게임을 자동화 테스트로 조작하는 SDK 와 CLI.
 
 - **Godot SDK** (GDScript 애드온 · `sdk/godot`) — 같은 통신 꼴 · 같은 명령. 아래 「Godot 에 넣기」
+- **Unreal SDK** (C++ 플러그인 · `sdk/unreal`). 통신과 명령이 같다. 아래 [Unreal 에 넣기]
 - **SDK** (Unity UPM 패키지) — QA 빌드에서만 게임 안 `127.0.0.1` 에 포트를 열고, 오브젝트 트리 읽기 · 찾기 · 누르기 · 끌기 · 글자 넣기 · 키 · 속성 읽기 · 스크린샷을 받는다. 터치는 빌드 때 이름이 같은 가짜 `Input` 으로 바꿔치기하고, 새 Input System 게임에는 장치 이벤트로 넣는다
 - **CLI** — appium-cli 꼴. snapshot(줄인 트리 + 스크린샷) → ref → 액션, 액션마다 케이스에 붙일 코드 한 줄(`Ran:`)을 찍는다. 디바이스 팜 게임 명령 주소 · USB `adb forward` · PC(TCP) · USB iPhone(usbmuxd) 로 잇고, 길이 없는 게임은 게임이 relay 로 WebSocket 을 건다
 - **MCP** — `control-cli mcp`. AI 앱(Claude Desktop · Claude Code)이 띄우는 stdio MCP 서버로, 같은 명령을 도구로 내준다 — 셸 없는 AI 앱도 게임을 조작한다
@@ -20,9 +21,10 @@ Unity · Godot 게임을 자동화 테스트로 조작하는 SDK 와 CLI.
 | 입력 | 옛 Input · 새 Input System · 둘 다 | 옛 Input · Input System(Touchscreen · Mouse · Keyboard) · 둘 다 (샘플 conform — 팜 폰 · macOS) | — |
 | 가상 패드 | PlayStation(PS5 · PS4) · Switch · Xbox · 종류 없는 패드 — Input System 게임 · PC 빌드(SDK 0.12.0) | macOS(Unity 6000.0 · Input System 1.11.2, Unity 6000.3 · Input System 1.18.0) · Windows(GitHub runner · Unity 6000.0 · Input System 1.11.2 — xbox 가 `XInputControllerWindows`) — conform 패드 줄 넷 · Windows 실제 PC(디바이스 팜 pc-pc1 · Boss Room · Unity 6000.3 · Input System 1.18.0) — 패드 넷 · 십자키로 UI 선택 이동 · 확인 버튼이 콘솔 자리대로 · 창 초점 없이도 | 실물 패드를 꽂은 채 · `PlayerInput` 을 쓰는 실제 게임 |
 | 플랫폼 | Android(팜 · USB) · PC(Windows · macOS · Linux) · iOS(USB, 17+) · WebGL(브라우저 → relay) | Android · macOS · Linux(Docker) · WebGL(Chrome) · Windows(GitHub runner — GPU 없는 가상 기계 · 디바이스 팜 PC `pc-pc1` 에서 Boss Room zip 깔기 · 켜기 · 명령 · 스크린샷 · 녹화) | iOS (CLI 는 가짜 게임 · 가짜 usbmuxd 로 테스트) |
-| 드라이버 | Python · C# · Java · Robot Framework (TCP · relay) | Python · Java · C# · Robot (Unity · Godot macOS 앱) | — |
+| 드라이버 | Python · C# · Java · Robot Framework (TCP · relay) | Python · Java · C# · Robot (Unity · Godot macOS 앱) · Python · Java (Unreal macOS 앱) | — |
 | Godot | 4.5 이상 · Control UI · 3D 물리 · PC · Android · 웹(relay) | 4.5.2 · 4.7.2 Linux(CI xvfb) · 4.7.2 macOS 앱 · Android(USB) · 웹(Chrome) — conform 은 CI Linux 가 판마다 다시 돈다(SDK 0.9.0 은 55/0/12). macOS 앱 · Android · 웹은 SDK 0.1.0 때 47/0/6 | iOS(빌드 안 함) |
-| 인스펙터 · Recorder | `control-cli inspect`(로컬 웹 화면) · 기록 → TS · Python · C# · Java · Robot | Unity 6000.0 · Godot 4.7.2 macOS 앱(기록 → `replay` · 다섯 언어 초록) · Chrome | — |
+| Unreal | 5.9 · UMG · Enhanced Input · 옛 Input · 3D 물리 · PC | 5.9.0 macOS 앱(Development 패키징) conform 56/0/11(2026-12-23, SDK 0.1.0). CI 는 없고 `tools/unreal/check.sh` 로 확인한다 | Windows · Linux · Android · iOS(빌드 안 함) |
+| 인스펙터 · Recorder | `control-cli inspect`(로컬 웹 화면) · 기록 → TS · Python · C# · Java · Robot | Unity 6000.0 · Godot 4.7.2 macOS 앱(기록 → `replay` · 다섯 언어 초록) · Unreal 5.9.0 macOS 앱(기록 → `replay`) · Chrome | — |
 
 「컴파일만 확인」은 `tools/unity-compile-check` 9개 구성과 CLI 테스트까지다 — 샘플 Unity 프로젝트(`sample/`)를 CI 가 판 · 입력 · 플랫폼마다 구워(`.github/workflows/sample.yml`, Unity 라이선스 Secret 필요) 실기기에서 돌려 봐야 「실기기로 확인」으로 옮긴다.
 못 가로채는 것 — 게임 코드가 `UnityEngine.Input` 을 전체 이름으로 부르는 곳 · DLL plugin 안의 입력. 디바이스 팜은 Android 폰과 윈도우 PC 를 받는다.
@@ -70,10 +72,45 @@ Release 빌드에서는 instrument 를 안 돌리면 된다. 에디터에서 손
 Unity 와 낱말이 다른 곳 — 주소는 노드 경로(Godot 는 같은 이름 형제가 없어 `[순번]` 이 거의 안 붙는다), 「꺼짐」은 `visible` 이 꺼진 노드, `@tag` 는 group, `@layer` 는 이름 붙인 렌더 · 물리 layer, `@component` 는 노드 클래스 줄기와 스크립트 `class_name`. 칸 주소는 `[클래스.]칸[.칸…]` — `Label.text` · `Node3D.position.y` · `TouchProbe.Say`(앞 낱말이 노드 클래스 · 스크립트 이름이면 뗀다). static 은 autoload · 엔진 싱글턴 · `class_name` 스크립트(`Engine.time_scale` · `TouchProbe.Add`). 저장 값은 `ConfigFile` — 프로젝트 설정 `control_cli/prefs_file`(기본 `user://prefs.cfg`), 키는 `구역/키`(구역이 없으면 `prefs`). 장면 이름은 `.tscn` 파일 이름.
 입력 — 손가락은 `InputEventScreenTouch` · `ScreenDrag`, 단추 · Control 은 Godot 의 「터치로 마우스 흉내」(`input_devices/pointing/emulate_mouse_from_touch`, 기본 켬)로 눌린다 — 끈 게임은 click 이 Control 에 안 닿는다. 키는 Unity KeyCode 이름(`LeftShift` · `Alpha1` · `JoystickButton0` …)과 Godot 키 이름을 다 받는다. 기울기 단위는 g(Godot `get_accelerometer` 는 m/s²로 받는다). `type` 은 입력칸에 초점을 주고 글자마다 키 이벤트를 넣어 `max_length` · `text_changed` 거르기가 사람이 칠 때 차례로 돈다.
 
+## Unreal 에 넣기 (QA 빌드만)
+
+Unreal 5.9.0 에서 확인했다. 다른 버전은 아직 돌려 보지 않았다.
+
+```bash
+node /tmp/control_cli/dist/main.js instrument <Unreal 프로젝트 폴더> [--relay <주소>]
+```
+
+1. `.uproject` 가 있으면 Unreal 로 본다. 이 CLI 에 실린 플러그인(`sdk/unreal/ControlCli`)을 `Plugins/ControlCli` 에 새로 넣고 `.uproject` 의 `Plugins` 에서 켠다. CLI 와 SDK 의 판이 늘 같아 `--ref` 는 받지 않는다
+2. `--relay <주소>` 를 주면 `Config/DefaultGame.ini` 의 `[ControlCli]` 에 `Relay=<주소>` 를 넣는다. 게임이 켜질 때 그 relay 로 건다. 안 주면 지운다
+3. 그다음은 평소대로 패키징한다(`RunUAT BuildCookRun`). Blueprint 만 쓴 프로젝트도 된다. 엔진이 플러그인을 함께 컴파일하므로 빌드 기계에 C++ 도구(Xcode · Visual Studio)가 있어야 한다
+
+패키징 구성은 Development 를 쓴다. Shipping 에는 플러그인을 넣어 두어도 빠진다. Test 에서는 에디터에서 붙인 Actor 이름이 사라져 주소가 `StaticMeshActor[2]` 처럼 클래스 이름과 순번이 된다. 플러그인은 엔진의 Runtime 모듈만 쓴다. Developer · Editor 모듈을 넣으면 고객 빌드가 Unreal EULA 의 Engine Product 가 되기 때문이다.
+
+명령은 `pad`(콘솔별 가상 패드)만 빼고 다 된다. Unity 와 뜻이 다른 것은 이렇다.
+
+- **주소** — Actor 는 에디터 이름, 위젯은 디자이너에서 붙인 이름이다. 실행 중에 만든 것은 `BP_Enemy_C_2147482345` 처럼 켤 때마다 바뀌는 번호를 떼고 `BP_Enemy` 로 부른다. 같은 이름이 여럿이면 `[순번]` 이 붙는다. 위젯을 감싼 뿌리 패널은 주소에 안 나온다. Slate 로만 그린 화면(UMG 를 쓰지 않은 것)은 트리에 없어 스크린샷과 좌표 `tap` 만 된다
+- **꺼짐** — 숨긴 Actor, `Collapsed` · `Hidden` 인 위젯, `WidgetSwitcher` 에서 지금 탭이 아닌 것. 숨긴 Actor 에 붙은 Actor 는 엔진이 그대로 그리므로 켜진 것이다(주소에서 숨긴 부모가 빠진다)
+- **선택자** — `@tag` 는 Actor Tags, `@layer` 는 충돌 프리셋 이름, `@component` 는 붙은 컴포넌트와 그 부모 클래스 이름
+- **칸** — `[컴포넌트 · 위젯 클래스.]칸[.칸…]`. `TextBlock.Text` · `StaticMeshComponent.RelativeLocation.Z` · `BP_Player.Stats["STR"]`. Blueprint 변수는 다 보이고, C++ 는 `UPROPERTY` 만 보인다. 메서드도 Blueprint 함수와 `UFUNCTION` 만 부른다. C++ 클래스 이름은 앞의 `A` · `U` 를 뺀다
+- **static** — 타입이 GameInstance · GameMode · GameState · PlayerController · Subsystem 이면 지금 살아 있는 것을 본다(`BP_GameInstance.Gold`). 함수 모음(`KismetSystemLibrary.GetEngineVersion`)은 그대로 부른다. 월드를 받는 인자(`WorldContextObject`)는 SDK 가 채우니 빼고 적는다. 지금 살아 있지 않은 것과 여럿일 수 있는 Actor 는 실패로 답한다. 그런 것은 트리의 주소로 `get` · `set` 한다
+- **장면** — 레벨이다. 이름은 `.umap` 파일 이름이나 전체 이름(`/Game/Maps/Shop`). World Partition 이 자동으로 쪼갠 조각은 세지 않는다
+- **저장 값** — 키가 `슬롯/칸` 이면 게임이 저장한 SaveGame 슬롯의 칸이다(`pref-set Slot1/Gold 500`). 게임이 그 슬롯을 다시 불러와야 화면에 보인다. 슬롯이 없는 키는 SDK 전용 슬롯에 둔다. `pref-clear` 는 게임의 슬롯까지 모두 지운다
+- **시간 배율** — 레벨을 바꾸면 1 로 돌아간다. 엔진이 배율을 레벨에 두기 때문이다
+- **로그** — `stack` 에는 호출 자리 대신 로그 카테고리(`LogBlueprintUserMessages`)가 온다
+
+입력도 다른 점이 있다.
+
+- 손가락은 터치로 들어간다. UMG 는 다 눌리지만, 월드의 물체를 마우스로만 누르게 만든 PC 게임은 `mouse-move` 로 옮긴 뒤 `key Mouse0` 을 쓴다
+- 키는 Unity KeyCode 이름과 엔진 이름(`Gamepad_DPad_Up`)을 다 받는다. `power` 는 스틱과 방아쇠에만 듣는다
+- 마우스 바퀴는 세로뿐이라 `scroll --dx` 는 실패로 답한다. 가로 목록도 `dy` 로 굴러간다
+- `tilt` 는 `Gravity` 와 `Acceleration` 에 같은 값(g)을 넣는다
+- macOS 에서는 손가락이나 왼쪽 단추를 뗄 때마다 게임 창이 앞으로 나온다. 엔진이 그렇게 만들어져 있다. 창이 다른 데스크톱(Space)에 있으면 화면이 그쪽으로 넘어간다
+- 진짜 마우스를 움직이면 엔진이 커서를 가져가 `mouse-move` 의 hover 가 풀린다
+
 ## CLI
 
 ```bash
-npm i -D github:maxihan1/control_cli#v0.30.0
+npm i -D github:maxihan1/control_cli#v0.31.0
 npx control-cli help          # --help · -h 도 같다. CLI 판은 --version
 ```
 
@@ -168,7 +205,7 @@ npx control-cli key I                              # Ran: await game.key('I')
 
 PC 게임의 SDK 는 이 컴퓨터의 `127.0.0.1:13100` 에 열려 adb 없이 TCP 로 바로 붙는다. 스크린샷은 게임이 프레임 끝에서 찍고, 창 훑기의 뒤로 키는 `Escape` 다. QA 빌드는 창 초점이 없어도 돈다(SDK 가 `runInBackground` · Input System `IgnoreFocus` 를 켜고 uGUI 에 초점을 다시 알린다). 다만 화면은 켜져 있어야 한다 — macOS 는 디스플레이가 꺼지면 Metal 이 프레임을 못 내보내 게임이 멈추고 명령이 「멈췄거나 일시정지」로 실패한다. `PLATFORM_APP` 은 팜 · USB 의 APK 라 PC 는 `--app` 만 본다.
 
-**한 PC 에 클라이언트 여럿** (Unity SDK 0.18.0 · Godot SDK 0.6.0). 둘째 클라이언트부터는 세션 이름과 `--port` 를 따로 준다. `open --pc --app` 이 게임을 `--control-cli-port=<n>` 실행 인자로 띄우고, SDK 는 그 포트를 연다. 13101 은 relay 기본 포트라 13102 부터 쓴다. 게임을 직접 띄울 때(바로가기 · 런처)도 같은 인자를 붙인다. 인자 없이 둘째를 띄우면 13100 을 못 열었다는 경고만 남고 첫째는 그대로다. relay 를 구운 빌드는 포트가 13100 이 아닌 클라이언트의 key 뒤에 `:<포트>` 가 붙는다.
+**한 PC 에 클라이언트 여럿** (Unity SDK 0.18.0 · Godot SDK 0.6.0 · Unreal SDK 0.1.0). 둘째 클라이언트부터는 세션 이름과 `--port` 를 따로 준다. `open --pc --app` 이 게임을 `--control-cli-port=<n>` 실행 인자로 띄우고, SDK 는 그 포트를 연다. 13101 은 relay 기본 포트라 13102 부터 쓴다. 게임을 직접 띄울 때(바로가기 · 런처)도 같은 인자를 붙인다. 인자 없이 둘째를 띄우면 13100 을 못 열었다는 경고만 남고 첫째는 그대로다. relay 를 구운 빌드는 포트가 13100 이 아닌 클라이언트의 key 뒤에 `:<포트>` 가 붙는다.
 
 ```bash
 npx control-cli -s a open --pc --app ./Build/Game.app                 # 13100
@@ -372,7 +409,7 @@ npx control-cli pad off              # 가상 패드를 없앤다
 - `pad` 답의 `buttons` 는 그 layout 이 주는 표시 이름이고(`ps5` 의 select 는 Input System 이 「Share」로 준다), `devices` 는 Input System 에 붙은 패드 · 조이스틱 전부다(`native` 가 `false` 인 것이 가상 패드). Steam Input 이나 변환 도구가 끼면 실물 패드가 모두 XInput 으로 보인다 — 시험 실패와 환경 문제를 `devices` 로 가른다
 - `ping` 의 `pads` 가 이 빌드에서 만들 수 있는 종류다. 옛 Input Manager 만 쓰는 게임은 빈 목록이고 `pad` 가 실패한다. Android · iOS · WebGL 은 `generic` 뿐이고, Linux 는 `xbox` 가 없다
 - Switch 의 `ZL` · `ZR` 는 디지털이라 `power` 0.5 도 끝까지 누른 것으로 읽힌다. Rewired · Steam Input 으로 패드를 읽는 게임은 Input System 의 가상 장치를 보지 못한다
-- Godot SDK 에는 `pad` 가 없다(`commands.json` 의 `engines`)
+- Godot · Unreal SDK 에는 `pad` 가 없다(`commands.json` 의 `engines`)
 
 로컬 멀티(한 화면을 나눠 여럿이 하는 게임)는 패드를 사람 수만큼 만든다. 번호 1~4 마다 따로 만들고, 패드 키에 `--pad <n>` 을 붙이면 그 번호 패드로 간다. 번호가 없으면 1번이다(Unity SDK 0.21.0 · Godot SDK 0.8.0 · caps `multipad`, 옛 SDK 는 CLI 가 미리 거절한다).
 
@@ -388,6 +425,7 @@ npx control-cli key-down Pad.LX --pad 3 --power 1 # 3P 왼 스틱 오른쪽
 - 게임은 패드를 장치 차례(`Gamepad.all`)로 받는다. 인원수를 정하기 전에 1번부터 차례로 만들어 두면 차례가 번호와 같다. 중간 번호를 다시 만들면 그 패드는 맨 뒤로 간다. `pad` 답의 `devices` 차례가 게임이 보는 차례다
 - Unity 는 2~4번 패드 키가 `Joystick<n>Button0~19` 이다. 옛 Input `GetKey(KeyCode.Joystick2Button0)` 도 맞고, 키 이름으로 `key Joystick2Button0` 처럼 바로 써도 된다
 - Godot 는 가상 장치를 만들 수 없어 조이패드 이벤트의 `device` 를 n−1 로 나눠 보낸다(`JoystickButton*` · `Joystick<n>Button*`). `Input.get_connected_joypads()` 에는 안 보여서, 연결된 패드 목록으로 자리를 정하는 게임은 이 길로 못 나눈다
+- Unreal 은 번호 n 을 플랫폼 사용자 n−1 의 패드로 보낸다. 처음 쓰는 번호면 패드를 꽂은 것으로 게임에 알린다
 
 ### 창 훑기
 
@@ -412,7 +450,7 @@ npx control-cli crawl --max 30 --minutes 5 --exclude '/설정|settings/i' --excl
 `control-cli mcp` 는 stdio MCP 서버다 — 따로 띄워 두는 프로그램이 아니라 AI 앱이 이 명령을 실행해 붙는다.
 
 ```bash
-npm i -g github:maxihan1/control_cli#v0.30.0     # control-cli 를 PATH 에
+npm i -g github:maxihan1/control_cli#v0.31.0     # control-cli 를 PATH 에
 claude mcp add control-cli -- control-cli mcp     # Claude Code
 ```
 
@@ -451,7 +489,7 @@ Desktop 은 셸의 PATH 를 안 볼 수 있다 — `control-cli` · `node` 를 �
 
 ## 인스펙터 · Recorder
 
-설치 없이 브라우저로 게임 안을 본다(AltTester Desktop 의 인스펙터 · Recorder 자리). 엔진을 가리지 않는다 — Unity · Godot 둘 다 같은 화면.
+설치 없이 브라우저로 게임 안을 본다(AltTester Desktop 의 인스펙터 · Recorder 자리). 엔진을 가리지 않는다 — Unity · Godot · Unreal 모두 같은 화면.
 
 ```bash
 control-cli open --pc --app <게임 앱>     # 또는 --usb · --relay … (팜 · iPhone 도)
@@ -514,7 +552,7 @@ robot --pythonpath drivers/python --variable GAME:tcp://127.0.0.1:13100 drivers/
 
 | `cmd` | 칸 | 답 |
 |---|---|---|
-| `ping` | | `{ok, app, version, engine, engineVersion, sdkVersion, protocol, input, pads, caps}` — `engine` 부터는 protocol 2(SDK 0.3.0)부터. `input`(`old` · `new` · `both` — 게임이 읽는 입력)과 `pads`(만들 수 있는 가상 패드 종류)는 Unity SDK 0.12.0 부터. `caps` 는 명령 이름 뒤에 기능 이름(`commands.json` 의 `features` — `rect` 는 SDK 0.8.0, `nested` 는 Unity SDK 0.14.0 · Godot SDK 0.2.0, `keys` 는 Unity SDK 0.17.0 · Godot SDK 0.5.0, `multipad` 는 Unity SDK 0.21.0 · Godot SDK 0.8.0)을 싣는다. CLI 는 `open` 때 받은 `caps` 밖 명령을 보내지 않고 거절한다. 명령 정의는 `protocol/commands.json` |
+| `ping` | | `{ok, app, version, engine, engineVersion, sdkVersion, protocol, input, pads, caps}` — `engine` 부터는 protocol 2(SDK 0.3.0)부터. `input`(`old` · `new` · `both` — 게임이 읽는 입력)과 `pads`(만들 수 있는 가상 패드 종류)는 Unity SDK 0.12.0 부터. `caps` 는 명령 이름 뒤에 기능 이름(`commands.json` 의 `features` — `rect` 는 SDK 0.8.0, `nested` 는 Unity SDK 0.14.0 · Godot SDK 0.2.0, `keys` 는 Unity SDK 0.17.0 · Godot SDK 0.5.0, `multipad` 는 Unity SDK 0.21.0 · Godot SDK 0.8.0)을 싣는다. Unreal SDK 는 0.1.0 부터 넷 다 싣는다. CLI 는 `open` 때 받은 `caps` 밖 명령을 보내지 않고 거절한다. 명령 정의는 `protocol/commands.json` |
 | `tree` | | `{ok, scene, screen:[w,h], tree:[{name, text?, kind?, interactable?, visible?, children?}]}` — 켜진 오브젝트만. `kind` 는 Selectable 종류(Button · Toggle · InputField · TMP_InputField …), Selectable 없이 누름을 받는 컴포넌트(`IPointerClickHandler` · `IPointerDownHandler` — EventTrigger · OnScreenButton · 게임 스크립트) 또는 UI Toolkit 컨트롤(Button · Toggle · RadioButton · TextField · DropdownField · Slider). `text` 는 Text · InputField · TextMeshPro(TMP_Text · TMP_InputField) · UI Toolkit(TextElement · TextField). UI Toolkit 은 숨은 요소(display none · 안 보임)를 빼고 컨트롤 속은 내보내지 않는다. 비밀번호 칸 글자는 `***`. `visible` 은 화면에 보이는지다(Unity SDK 0.20.0). 켜졌어도 CanvasGroup 투명도를 곱해 0.01 이하 · 그리는 Canvas(가장 가까운 조상 Canvas)가 꺼짐 · 화면 사각형이 화면과 안 겹침 · lossyScale x 나 y 가 0 이면 `false` 다. RectTransform 이 없는 3D 오브젝트는 화면 자리를 안 보고, UI Toolkit 요소는 화면 자리만 본다 |
 | `find` | `target` · `inactive`? · `camera`? | `{ok, found:false}` 또는 `{ok, found:true, path, text?, interactable?, id?, x?, y?, rect?, screen?, active?}` — 여럿이 맞거나 꼴이 틀리면 실패. `text` 는 누를 것에 제 글자가 없으면 켜진 자식 중 첫 글자(트리 · `@text` 는 제 글자만). `id` 는 게임 오브젝트만, `x` · `y` 는 켜지고 화면에 비친 것만, `active:false` 는 `inactive` 로 찾은 꺼진 것. 선택자 · `inactive` · `camera` 는 SDK 0.5.0 부터. `rect` · `screen` 은 아래 「화면 사각형」 |
 | `find-all` | `target` · `inactive`? · `camera`? | `{ok, found:[…]}` — `find` 의 칸 목록, 없으면 빈 목록 |
@@ -580,8 +618,9 @@ python3 tools/unity-compile-check/check.py 6000.0   # SDK · 샘플을 입력 �
 `npm test` 는 PR 마다 `ubuntu-latest` · `windows-latest` 에서 돈다(`.github/workflows/cli.yml`). `sample.yml` 의 `conform-windows` 잡은 구운 Windows 빌드를 Windows runner 에서 띄워 conform 까지 돈다.
 컴파일 검사는 Unity 라이선스 없이 PR 마다 돈다(`.github/workflows/sdk-compile.yml`). 로그의 `== <판> · <입력>` 줄에 SDK 에 켜진 정의(`CONTROL_CLI_TMP` · `CONTROL_CLI_INPUTSYSTEM` …)가 찍힌다.
 `sdk/unity/` 에 파일을 더하면 `.meta` 도 같이 넣는다 — git 으로 받은 UPM 패키지는 Unity 가 `.meta` 를 못 만든다(`src/sdk-meta.test.ts` 가 잡는다).
-명령을 더하거나 바꾸면 `protocol/commands.json` 과 Unity SDK 의 `Caps`(`sdk/unity/Runtime/ControlServer.cs`) · Godot SDK 의 `CAPS`(`sdk/godot/addons/control_cli/control_cli.gd`)를 같이 고친다 — `src/protocol.test.ts` 가 잡는다.
-Godot 은 이 맥에 깔지 않고 CI 가 받는다 — `godot.yml` 이 xvfb 위에서 표준 화면을 띄워 conform 하고, macOS 앱 · 웹을 결과물로 굽는다. 이 맥에서는 `gh run download <run> -n godot-sample-4.7.2` 로 받아 `open --pc --app <…>/control-cli-sample.app`, 웹은 `python3 -m http.server` 로 열고 `?controlcli=ws://127.0.0.1:13101` 뒤 `open --relay --game control-cli-sample`(늦추기를 끈 Chrome — 「루프 — relay」 WebGL 과 같은 명령).
+명령을 더하거나 바꾸면 `protocol/commands.json` 과 Unity SDK 의 `Caps`(`sdk/unity/Runtime/ControlServer.cs`) · Godot SDK 의 `CAPS`(`sdk/godot/addons/control_cli/control_cli.gd`) · Unreal SDK 의 명령 표(`sdk/unreal/ControlCli/Source/ControlCli/Private/Commands.cpp`)를 같이 고친다 — `src/protocol.test.ts` 가 잡는다.
+Unreal 은 CI 가 없다. 고치면 이 맥에서 `tools/unreal/check.sh` 를 돌린다. 샘플(`sample-unreal/`)에 SDK 를 넣어 빌드하고 띄워 conform 과 `tools/unreal/edges.mjs`(conform 이 안 보는 Unreal 만의 경우)까지 한다(30초쯤). `--package` 는 macOS 앱으로 패키징해 돌린다(처음 5분, 다음부터 2분쯤). 엔진 위치는 `UE_ROOT`(기본 `/Users/Shared/Epic Games/UE_5.9`)로 바꾼다.
+Godot 은 CI 가 받는다(이 맥에도 `/Applications/Godot.app` 4.7.2 가 있다) — `godot.yml` 이 xvfb 위에서 표준 화면을 띄워 conform 하고, macOS 앱 · 웹을 결과물로 굽는다. 이 맥에서는 `gh run download <run> -n godot-sample-4.7.2` 로 받아 `open --pc --app <…>/control-cli-sample.app`, 웹은 `python3 -m http.server` 로 열고 `?controlcli=ws://127.0.0.1:13101` 뒤 `open --relay --game control-cli-sample`(늦추기를 끈 Chrome — 「루프 — relay」 WebGL 과 같은 명령).
 
 ## License
 

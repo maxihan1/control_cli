@@ -677,6 +677,14 @@ test('instrument 는 --ref 가 없으면 이 CLI 판 tag 로 SDK 를 고정한�
   assert.ok((await readFile(join(root, 'Packages', 'manifest.json'), 'utf8')).includes(`?path=/sdk/unity#v${version}"`));
 });
 
+test('instrument 는 .uproject 가 있는 폴더에 Unreal 플러그인을 넣고, --ref 는 거절한다', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'instrument-cli-unreal-'));
+  await writeFile(join(root, 'Game.uproject'), '{"FileVersion":3}');
+  await assert.rejects(cli('instrument', root, '--ref', 'v1'), /Unreal SDK 는 이 CLI 에 실린 판/);
+  assert.match(await cli('instrument', root, '--relay', 'wss://relay.example.com'), /^Unreal SDK\(.*Plugins\/ControlCli[\s\S]*wss:\/\/relay\.example\.com/);
+  assert.match(await readFile(join(root, 'Game.uproject'), 'utf8'), /"ControlCli"/);
+});
+
 test('README 의 설치 예시 tag 는 이 CLI 판이다. 판을 올리면 같이 고친다', async () => {
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
@@ -790,6 +798,24 @@ test('relay 에 게임이 여럿이면 목록을 보이고 --game 으로 고른�
     assert.match(await cli('-s=two', 'open', '--relay', url, '--game', 'SM-A325N'), /\(relay · Android · SM-A325N\)/);
     assert.match(await cli('relay', 'status', url), /^relay http:\/\/127\.0\.0\.1:\d+ — 게임 2개\n  com\.fake\.game 1\.0 · /);
     await cli('-s=two', 'close');
+  } finally {
+    a.close();
+    b.close();
+    r.closeAllConnections();
+    r.close();
+  }
+});
+
+test('한 PC 의 클라이언트 둘이 relay 에 붙어 있어도 --game 에 key 를 그대로 주면 첫째(포트가 안 붙은 key)를 고른다', async () => {
+  const r = relay();
+  await new Promise<void>((ok) => r.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(r.address() as AddressInfo).port}`;
+  // 둘째의 key 는 첫째의 key 뒤에 :13102 가 붙은 것이라, 글자가 든 것을 고르면 첫째를 짚을 수 없다
+  const a = await fakeRelayGame(standardScreen(), url, { deviceId: 'same-pc-1' });
+  const b = await fakeRelayGame(standardScreen(), url, { deviceId: 'same-pc-1', port: 13102 });
+  try {
+    assert.match(await cli('-s=first', 'open', '--relay', url, '--game', 'com.fake.game@same-pc-'), /^세션 first 열림 — com\.fake\.game/m);
+    await cli('-s=first', 'close');
   } finally {
     a.close();
     b.close();
