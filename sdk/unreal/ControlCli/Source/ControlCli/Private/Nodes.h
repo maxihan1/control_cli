@@ -71,6 +71,8 @@ namespace ControlCli
 	FIntPoint ScreenSize();
 	// 창이 앞에 없어도 입력이 닿게 프레임마다 둔다. macOS 는 지금 보는 데스크톱(Space)에 없는 창을 누를 수 없다고 본다
 	void KeepReachable();
+	// 게임 창이 앞에 있는가. bAsk 면 앞으로 꺼내 달라고 한다. macOS 말고는 늘 참이다
+	bool InFront(bool bAsk);
 	// 화면 자리를 Slate 가 쓰는 데스크톱 자리로
 	FVector2D ToDesktop(const FVector2D& At);
 	// 누를 자리. 카메라 뒤에 있거나 화면에 없으면 비어 있다

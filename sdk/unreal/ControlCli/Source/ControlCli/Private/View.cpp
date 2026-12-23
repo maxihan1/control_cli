@@ -14,6 +14,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "Layout/ArrangedChildren.h"
 #include "SceneView.h"
 #include "UObject/UObjectIterator.h"
@@ -45,6 +46,24 @@ namespace ControlCli
 		const TSharedPtr<SWindow> W = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
 		if (W && W->GetNativeWindow()) static_cast<FCocoaWindow*>(W->GetNativeWindow()->GetOSWindowHandle())->bIsOnActiveSpace = true;
 #endif
+	}
+
+	bool InFront(bool bAsk)
+	{
+#if PLATFORM_MAC
+		const TSharedPtr<SWindow> W = GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+		const TSharedPtr<FGenericWindow> Native = W ? W->GetNativeWindow() : nullptr;
+		if (Native && !Native->IsMinimized() && !(Native->IsForegroundWindow() && FSlateApplication::Get().IsActive()))
+		{
+			if (bAsk)
+			{
+				FPlatformApplicationMisc::ActivateApplication();
+				W->BringToFront(true);
+			}
+			return false;
+		}
+#endif
+		return true;
 	}
 
 	FIntPoint ScreenSize()

@@ -106,9 +106,29 @@ namespace ControlCli
 		else Fingers.Add(i, P);
 	}
 
+	// 뒤에 있던 게임 창을 누르기 전에 앞으로 꺼낸다. macOS 에서는 단추를 뗄 때 창이 앞으로 나오면서 엔진이 방금 펼친 목록 · 메뉴를 닫기 때문이다.
+	// 앞에 왔다는 알림이 두 번에 나눠 와서 온 뒤로도 0.1초를 더 두고, 안 오면 1초에 그만 기다린다
+	struct FComing
+	{
+		double Asked = 0;
+		double Came = 0;
+
+		bool Waits()
+		{
+			const double Now = FPlatformTime::Seconds();
+			const bool bFront = InFront(Asked == 0);
+			if (bFront && Asked == 0) return false;
+			if (Asked == 0) Asked = Now;
+			if (!bFront) Came = 0;
+			else if (Came == 0) Came = Now;
+			return Now - Asked < 1 && (Came == 0 || Now - Came < 0.1);
+		}
+	};
+
 	// 누르고 2프레임 · 떼고 2프레임 — 게임이 누름과 뗌을 다른 프레임에 본다
 	static FScript Tap(int32 i, FVector2D P, int32 Count, double Interval)
 	{
+		for (FComing C; C.Waits();) co_await Frames(1);
 		for (int32 k = 0; k < Count; ++k)
 		{
 			Touch(i, ETouch::Down, P);
@@ -348,6 +368,7 @@ namespace ControlCli
 
 	static FScript PressFor(TArray<FString> Names, TArray<FPress> Keys, float Power, double S)
 	{
+		if (Keys.ContainsByPredicate([](const FPress& P) { return P.Keys.Contains(EKeys::LeftMouseButton); })) for (FComing C; C.Waits();) co_await Frames(1);
 		for (int32 i = 0; i < Names.Num(); ++i) Press(Names[i], Keys[i], Power);
 		co_await Seconds(S);
 		for (int32 i = 0; i < Names.Num(); ++i) Release(Names[i], Keys[i]);
