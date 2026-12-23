@@ -25,7 +25,7 @@ test('명령 · 기능 이름은 겹치지 않고 ping 이 있고 칸은 string 
 const capsOf = (engine: string) => [...PROTOCOL.commands.filter((c) => !c.engines || c.engines.includes(engine)).map((c) => c.name), ...FEATURES];
 
 test('engines 는 아는 엔진 이름만 적는다', () => {
-  for (const c of PROTOCOL.commands) for (const e of c.engines ?? []) assert.ok(['unity', 'godot'].includes(e), `${c.name} 의 engines: ${e}`);
+  for (const c of PROTOCOL.commands) for (const e of c.engines ?? []) assert.ok(['unity', 'godot', 'unreal'].includes(e), `${c.name} 의 engines: ${e}`);
 });
 
 const UNITY = join(import.meta.dirname, '..', 'sdk', 'unity');
@@ -47,4 +47,18 @@ test('Godot SDK 의 CAPS · protocol 은 commands.json 과 같고 SDK_VERSION �
   assert.deepEqual(caps, capsOf('godot'), 'control_cli.gd 의 CAPS — 명령 뒤에 기능(Unity 전용 명령은 뺀다)');
   assert.equal(Number(/"protocol": (\d+)/.exec(src)?.[1]), PROTOCOL.protocol, 'control_cli.gd ping 의 protocol');
   assert.equal(/SDK_VERSION := "([^"]+)"/.exec(src)?.[1], /^version="([^"]+)"/m.exec(readFileSync(join(GODOT, 'plugin.cfg'), 'utf8'))?.[1]);
+});
+
+const UNREAL = join(import.meta.dirname, '..', 'sdk', 'unreal', 'ControlCli');
+
+test('Unreal SDK 의 명령 표 · 기능 · protocol 은 commands.json 과 같고 SdkVersion 은 .uplugin 의 VersionName 과 같다', () => {
+  const src = readFileSync(join(UNREAL, 'Source', 'ControlCli', 'Private', 'Commands.cpp'), 'utf8');
+  const names = (table: string) => new RegExp(`${table}\\[\\] = \\{([\\s\\S]*?)\\n\\s*\\};`).exec(src)?.[1].match(/TEXT\("([^"]+)"\)/g)?.map((s) => s.slice(6, -2)) ?? [];
+  const caps = [...names('Commands'), ...names('Features')];
+  // P7 6단계까지는 아직 없는 명령이 있다. 있는 것은 차례까지 commands.json 과 같아야 한다.
+  assert.ok(caps.includes('ping'));
+  assert.deepEqual(caps, capsOf('unreal').filter((c) => caps.includes(c)), 'Commands.cpp 의 Commands · Features');
+  assert.equal(Number(/TEXT\("protocol"\), (\d+)/.exec(src)?.[1]), PROTOCOL.protocol, 'Commands.cpp ping 의 protocol');
+  const plugin = JSON.parse(readFileSync(join(UNREAL, 'ControlCli.uplugin'), 'utf8')) as { VersionName: string };
+  assert.equal(/SdkVersion = TEXT\("([^"]+)"\)/.exec(src)?.[1], plugin.VersionName);
 });

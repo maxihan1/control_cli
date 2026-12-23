@@ -137,7 +137,7 @@
 - [x] 설계 · 구현 계획 — [p7-plan.md](p7-plan.md). 2026-12-23 사용자 승인
 - [x] 이 맥 준비 — Xcode 27.3 · UE 5.9.0(`/Users/Shared/Epic Games/UE_5.9`, Android 옵션은 아직 없음) · Metal Toolchain
 - [x] 0단계. 먼저 실측할 것 여섯 가지와 빌드 시간 — 여섯 가지 다 된다. p7-plan.md "0단계 결과"
-- [ ] 1단계. Server · ping · `instrument` · caps 테스트
+- [x] 1단계. Server · ping · `instrument` · caps 테스트 — 이 맥 `-game` 에서 ping · 깨진 줄 · HTTP 줄 끊기 · 한 연결 300개 · 둘째 클라이언트 13102 · 끌 때 포트 닫기 확인
 - [ ] 2단계. 표준 화면 `sample-unreal/` · conform `UNREAL` 표 · `tools/unreal/check.sh`
 - [ ] 3단계. 트리 · 찾기 · 선택자 · 화면 자리 · visible · layout
 - [ ] 4단계. 칸 읽기 · 쓰기 · 호출 · static · members · search · watch · texts
