@@ -19,7 +19,7 @@ DEFINE_LOG_CATEGORY(LogControlCli);
 namespace ControlCli
 {
 	// sdk/unreal/ControlCli/ControlCli.uplugin 의 VersionName 과 같다(src/protocol.test.ts 가 본다)
-	static const TCHAR* const SdkVersion = TEXT("0.1.0");
+	static const TCHAR* const SdkVersion = TEXT("0.2.0");
 
 	FString Str(const FJsonObject& C, const TCHAR* Key)
 	{

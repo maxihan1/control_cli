@@ -530,3 +530,16 @@
 - 월드에 놓인 `WidgetComponent` 의 위젯은 제 그림판(가상 창) 기준 좌표를 갖는다. 엔진의 `GetLocalHitLocation` 을 거꾸로 풀어 카메라로 비춘다. 게임이 `bReceiveHardwareInput` 을 켜 둔 판은 `click` 도 된다. 원통으로 휜 판은 자리를 주지 않는다
 - 화면에서 뗀 위젯은 다음 GC(기본 60초)까지 살아 있다. `watch` 는 그려지지 않는 위젯을 없어진 것으로 보고 다시 찾는다. 찾는 데 든 시간의 20배를 쉬어 큰 맵에서도 프레임을 5% 넘게 쓰지 않는다
 - 엔진은 에디터 바이너리로 띄운 게임이 죽으면 로그를 Epic 으로 보낸다(기본값이 켜짐). 로그에 컴퓨터 이름과 경로가 든다. `check.sh` 는 `bSendUnattendedBugReports=False` 로 끈다. 게임을 일부러 죽이는 시험은 그 인자를 붙여 띄운다
+
+## 2026-12-23 — P7-A 보강
+
+- 다른 엔진과 비교한 것은 시험용 화면을 샘플에 넣어 실제 게임에서 재현한 것만 셌다. 명령은 51개 중 50개가 있었지만 동작이 다른 것이 30개 넘게 나왔다. conform 의 표준 화면에는 캐릭터 · 펼친 목록 · 굴려 나간 줄이 없어 하나도 못 잡았다. 그래서 고친 것마다 `tools/unreal/edges.mjs` 에 경우를 더했고, 고치기 전 SDK 에서 새 경우 8개가 모두 실패하는 것을 먼저 봤다
+- `find-at` 은 맨 위 하나에 `under` 를 더해 답한다. 캐릭터의 기본 충돌 설정은 엔진이 누름에 쓰는 Visibility 채널을 지나치게 둔다. 캐릭터를 맨 위로만 답하면 그 뒤의 물건이 덮인 것이 되고, 엔진처럼 지나치면 캐릭터 자신이 뒤의 벽에 덮인 것이 된다. 그래서 누름을 막는 것이 나올 때까지를 모두 주고, 어느 쪽을 누르는지 아는 CLI 가 판단한다
+- 그리지 않는 위젯은 엔진이 마지막 자리를 그대로 들고 있다. 굴려 나간 줄은 옛 자리에 보인다고 나왔고, 한 번도 안 그린 줄은 모니터 왼쪽 위에 크기 0 으로 나왔다. 부모의 자리에서 `ArrangeChildren` 으로 다시 놓아 센다. 이전 SDK 와 같은 화면을 나란히 띄워 비교했고, 그려진 요소의 자리와 화면 270곳의 `find-at` 은 모두 같았다
+- 콤보박스의 줄은 UMG 위젯이 아니라 Slate 위젯(`SComboRow`)이다. `UWidget` 을 물려받은 `UControlCliOption` 으로 감싸면 찾기 · 자리 · 누르기를 고치지 않고 그대로 쓴다. 펼친 메뉴는 `SMenuAnchor` 의 둘째 자식이다
+- macOS 에서는 단추를 뗄 때 게임 창이 앞으로 나오고, 창이 앞으로 나오면 엔진이 펼친 목록을 닫는다. 그래서 다른 프로그램이 앞에 있으면 콤보박스를 `click` 해도 목록이 6번 중 6번 바로 닫혔다. 누르기 전에 창을 먼저 꺼내고 앞에 왔다는 알림이 다 올 때까지(온 뒤로 0.1초) 기다리게 고쳐 14번 중 0번이 됐다
+- `console` 은 `ExecuteConsoleCommand` 를 쓰지 않는다. 그 함수는 답을 버리고 없는 명령도 성공으로 답한다. `APlayerController::ConsoleCommand` 의 답에서 없는 명령을 가리고, 찍힌 글자는 두 곳에서 모은다. 게임 로그는 `GLog` 에 잠깐 붙은 장치로, 치트가 `ClientMessage` 로 답한 글은 콘솔 창에만 쌓여 거기서 읽는다
+- 게임이 죽은 이유는 네 곳을 비교했다. 엔진 로그가 먼저다. `check` · Fatal 은 `appError called` 줄이 이유이고, macOS 는 그 뒤의 `Critical error` 에 뜻 없는 주소(0x3)만 적는다. 패키징한 macOS 앱은 CrashReportClient 를 함께 넣지 않으면 엔진이 signal 을 잡지 않아(`MacPlatformMisc.cpp` `SetCrashHandler`) 빈 포인터 오류가 로그에 없다. 그때는 macOS 의 오류 보고서(`~/Library/Logs/DiagnosticReports/*.ips`)를 프로세스 번호로 찾는다. 죽고 8초쯤 뒤에 생기고 함수 이름이 들어 있다
+- 패키징한 macOS 앱의 엔진 로그는 앱 전용 폴더(`~/Library/Containers`)에 있다. 다른 프로그램이 읽으면 macOS 가 사용자에게 창을 띄워 묻고 그동안 멈춘다. 그래서 CLI 는 그 자리를 읽지 않고, `open --pc --app` 으로 띄울 때 `-stdout -FullStdOutLogOutput` 으로 같은 로그를 `.control-cli/<세션>.log` 에 받아 둔다
+- SDK 가 죽는 순간 소켓으로 이유를 보내는 방법은 넣지 않았다. 명령이 도는 중에 죽었을 때만 되고, 게임이 쓰는 다른 오류 수집 도구와 signal 처리를 다투게 된다. 폰에서도 이유가 필요해지면(P7-B) 다시 본다
+- `static-get` 이 위젯 클래스를 거절하게 되면서 샘플의 `TouchProbe.Note` 를 `GameInstanceSubsystem`(`SampleState.Note`)으로 옮겼다. Unreal 에는 static 칸이 없고, 위젯 클래스의 기본 객체에 써 두던 것은 실제 게임에 없는 쓰임이다
