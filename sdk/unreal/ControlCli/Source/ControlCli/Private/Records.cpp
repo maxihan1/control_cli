@@ -68,13 +68,21 @@ namespace ControlCli
 	static FFeed Errors(TEXT("errors"), 200);
 	static FFeed Events(TEXT("events"), 200);
 
+	// Blueprint 실행 오류(빈 참조 · 0 으로 나누기 · 배열 밖 번호)를 엔진은 경고로 적는다. 바로 뒤에 따로 적는 호출 자리 줄은 세지 않는다
+	static bool IsScriptError(const TCHAR* Text, int32 Level, const FName& Category)
+	{
+		static const FName Script = TEXT("LogScript");
+		const auto Is = [Text](const TCHAR* Head) { return FCString::Strncmp(Text, Head, FCString::Strlen(Head)) == 0; };
+		return Level == ELogVerbosity::Warning && Category == Script && !Is(TEXT("Script call stack")) && !Is(TEXT("Script Msg called by"));
+	}
+
 	struct FLogDevice : FOutputDevice
 	{
 		virtual void Serialize(const TCHAR* Text, ELogVerbosity::Type Verbosity, const FName& Category) override
 		{
 			const int32 Level = Verbosity & ELogVerbosity::VerbosityMask;
 			if (Level == ELogVerbosity::NoLogging || Level > ELogVerbosity::Log) return;
-			const bool bError = Level <= ELogVerbosity::Error;
+			const bool bError = Level <= ELogVerbosity::Error || IsScriptError(Text, Level, Category);
 			const auto Item = [&, At = Stamp(), Message = Mask(Text)]
 			{
 				FJson R = MakeShared<FJsonObject>();
