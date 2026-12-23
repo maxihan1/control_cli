@@ -18,6 +18,9 @@ class ASampleGameMode : public AGameModeBase
 
 public:
 	ASampleGameMode();
+
+	// 콘솔에 치는 치트. 답은 콘솔 창에만 나온다(edges.mjs)
+	UFUNCTION(Exec) void EdgeGold(int32 Add);
 };
 
 UCLASS()
