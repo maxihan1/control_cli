@@ -148,9 +148,33 @@ namespace ControlCli
 		return ToText(ToJson(M->KeyProp, Key));
 	}
 
-	static bool IsNumber(const FString& Text)
+	// 끝까지 십진수일 때만 받는다. 엔진은 앞의 숫자만 읽고 나머지를 버려 "1,000" 이 1 이 된다
+	static bool ToNumber(const FString& Text, double& Out)
 	{
-		return Text.IsNumeric() || (!Text.IsEmpty() && FCString::Atod(*Text) != 0 && !FChar::IsAlpha(Text[Text.Len() - 1]));
+		for (const TCHAR C : Text) if (!FChar::IsDigit(C) && !FCString::Strchr(TEXT("+-.eE"), C)) return false;
+		const auto Plain = StringCast<ANSICHAR>(*Text);
+		ANSICHAR* End = nullptr;
+		Out = strtod(Plain.Get(), &End);
+		return End != Plain.Get() && *End == 0 && FMath::IsFinite(Out);
+	}
+
+	// 칸에 그대로 들어갈 때만 넣는다. 엔진에 맡기면 정수 칸의 1.5 는 1, uint8 의 300 은 44 가 된다
+	static bool Put(const FNumericProperty* N, void* At, double V, const FString& Text = FString())
+	{
+		if (!N->IsInteger())
+		{
+			if (N->IsA<FFloatProperty>() && !FMath::IsFinite(float(V))) return false;
+			N->SetFloatingPointPropertyValue(At, V);
+			return true;
+		}
+		if (V != FMath::TruncToDouble(V)) return false;
+		// 2^53 부터는 실수가 끝자리를 잃어 적힌 글자를 그대로 쓴다. 따로 넣어 보고 도로 읽은 글자가 같을 때만 옮긴다
+		const FString Whole = FMath::Abs(V) < 9007199254740992.0 ? LexToString(int64(V)) : Text;
+		alignas(8) uint8 Made[8] = {};
+		N->SetNumericPropertyValueFromString(Made, *Whole);
+		if (N->GetNumericPropertyValueToString(Made) != Whole) return false;
+		N->CopyCompleteValue(At, Made);
+		return true;
 	}
 
 	static FString TypeOf(const FProperty* P)
@@ -191,10 +215,8 @@ namespace ControlCli
 		}
 		if (const FNumericProperty* N = NumberOf(P))
 		{
-			if (!IsNumber(Text) || (N->IsInteger() && FCString::Atod(*Text) != FMath::TruncToDouble(FCString::Atod(*Text)))) return Bad;
-			if (N->IsInteger()) N->SetIntPropertyValue(At, FCString::Atoi64(*Text));
-			else N->SetFloatingPointPropertyValue(At, FCString::Atod(*Text));
-			return {};
+			double V;
+			return ToNumber(Text, V) && Put(N, At, V, Text) ? FString() : Bad;
 		}
 		if (const FStrProperty* S = CastField<FStrProperty>(P)) return S->SetPropertyValue(At, Text), FString();
 		if (const FNameProperty* S = CastField<FNameProperty>(P))
@@ -212,10 +234,7 @@ namespace ControlCli
 			for (int32 i = 0; i < Into.Num(); ++i)
 			{
 				double V;
-				if (!Many[i]->TryGetNumber(V)) return Bad;
-				void* To = Into[i]->ContainerPtrToValuePtr<void>(At);
-				if (Into[i]->IsInteger()) Into[i]->SetIntPropertyValue(To, int64(V));
-				else Into[i]->SetFloatingPointPropertyValue(To, V);
+				if (!Many[i]->TryGetNumber(V) || !Put(Into[i], Into[i]->ContainerPtrToValuePtr<void>(At), V)) return Bad;
 			}
 			return {};
 		}
@@ -629,7 +648,7 @@ namespace ControlCli
 		if (!Class) return nullptr;
 		for (UObject* X : Singles()) if (X->IsA(Class)) return X;
 		// 게임이 그때그때 만드는 것이다. 기본 객체의 값은 지금 값이 아니고, 거기 쓰면 다음에 만들 것이 바뀐다
-		if (!bCall && (Class->IsChildOf<AActor>() || Class->IsChildOf<USubsystem>() || Class->IsChildOf<UGameInstance>()))
+		if (!bCall && (Class->IsChildOf<AActor>() || Class->IsChildOf<UActorComponent>() || Class->IsChildOf<UWidget>() || Class->IsChildOf<USubsystem>() || Class->IsChildOf<UGameInstance>()))
 		{
 			Problem = FString::Printf(TEXT("%s 은 지금 살아 있지 않거나 하나뿐인 것이 아닙니다 — 트리에 있으면 그 주소로 get · set 합니다"), *Type);
 			return nullptr;
